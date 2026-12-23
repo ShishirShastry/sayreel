@@ -10,11 +10,11 @@ A free desktop app that writes down your meetings, types what you say, and recor
 No account, no subscription, and nothing you record is uploaded.
 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-c8371f)](LICENSE)
-![Status: early development](https://img.shields.io/badge/status-early_development-8a6d3b)
+![Status: test version](https://img.shields.io/badge/status-test_version-8a6d3b)
 ![Account: none](https://img.shields.io/badge/account-none-4a6b57)
 ![Built with Electron and TypeScript](https://img.shields.io/badge/built_with-Electron_and_TypeScript-44546a)
 
-[What it does](#what-it-does) · [Chrome extension](#chrome-extension) · [Privacy](#privacy) · [Run it](#run-it) · [Where it stands](#where-it-stands)
+[**Website**](https://shishirshastry.github.io/sayreel/) · [**Download**](#download) · [What it does](#what-it-does) · [Chrome extension](#chrome-extension) · [Privacy](#privacy) · [Run it from the source](#run-it-from-the-source) · [Where it stands](#where-it-stands)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/meeting-dark.webp">
@@ -23,8 +23,15 @@ No account, no subscription, and nothing you record is uploaded.
 
 </div>
 
-> [!IMPORTANT]
-> There is no release to download yet. For now you run Sayreel from its source, and some parts still need testing on real computers. [Where it stands](#where-it-stands) has the details.
+## Download
+
+| Windows 10 and 11 | Mac with an Apple chip | Linux |
+|---|---|---|
+| [Installer](https://github.com/ShishirShastry/sayreel/releases/download/v0.1.0/Sayreel-0.1.0-win-x64-setup.exe) | [Disk image](https://github.com/ShishirShastry/sayreel/releases/download/v0.1.0/Sayreel-0.1.0-mac-arm64.dmg) | [AppImage](https://github.com/ShishirShastry/sayreel/releases/download/v0.1.0/Sayreel-0.1.0-linux-x86_64.AppImage) or [.deb](https://github.com/ShishirShastry/sayreel/releases/download/v0.1.0/Sayreel-0.1.0-linux-amd64.deb) |
+
+This is a first test version. It has not been tried in real calls yet, so keep your own notes in an important one. [Where it stands](#where-it-stands) has the details.
+
+Sayreel has no paid certificate, so your system warns you at the first start. On Windows, choose **More info**, then **Run anyway**. On a Mac, open it once, then choose **Open Anyway** under **System Settings > Privacy & Security**.
 
 ## Why Sayreel
 
@@ -149,7 +156,7 @@ Sayreel needs a speech model to turn speech into text. A text model is optional:
 
 The first speech model also brings about 39 MB of helper files. Models make mistakes: in our tests, translations into Hindi and Kannada had some errors. Check names, numbers and anything important.
 
-## Run it
+## Run it from the source
 
 You need [Node.js](https://nodejs.org) 22.12 or newer, in an even-numbered version. On a Mac you also need macOS 13 or newer.
 
@@ -170,12 +177,11 @@ To make an app you can install, run `npm run package -- win` or `linux`. With `m
 
 ## Where it stands
 
-Sayreel is at version 0.1.0, in early development.
+Version 0.1.0 is a test version. Nobody has used it in a real call in Google Meet, Zoom or Teams yet, or with many different microphones.
 
-- **No release yet,** on any system.
-- **macOS:** the app starts and its pages open, the type checks and unit tests pass, and a test script has run the text model on a made-up meeting (summary, questions and translation). Recording, dictation, transcription and export have not been tried on a Mac. Mac copies are only signed ad hoc, not with an Apple developer certificate, so macOS blocks a copy from another computer until you allow it under **System Settings > Privacy & Security**. It also asks for permissions again after each new version.
-- **Windows:** recording, dictation and meetings have not been tried. A second version of the app, built with Tauri on the `tauri` branch, builds in GitHub's tests as an installer of about 44 MB, and its pages open there without an error.
-- **Linux:** automated tests use the whole app on a virtual screen, with real speech models and made-up sound. They cover a call, dictation, a meeting, an import, a screen video, screenshots, the Chrome extension and recovery after a crash, and they pass. Nobody has used it on a real Linux desktop yet.
+- **Windows:** automatic tests on a real Windows desktop dictate into another app, record a meeting and the screen, export a video, take a screenshot and import a file, with real speech models and a pretend microphone. They pass. The computer's own sound and graphics cards have not been tried.
+- **macOS:** the installed app starts and every page opens. Recording, dictation and transcription have not been tried on a Mac. There is no version for Intel Macs. macOS asks for the microphone and screen permissions again after each new version, because the app is only signed ad hoc.
+- **Linux:** automatic tests use the whole app on a virtual screen, with real speech models and made-up sound. They cover a call, dictation, a meeting, an import, a screen video, screenshots, the Chrome extension and recovery after a crash, and they pass. Nobody has used it on a real Linux desktop yet.
 
 Found a problem? [Open an issue](https://github.com/ShishirShastry/sayreel/issues) and say which system you use.
 
