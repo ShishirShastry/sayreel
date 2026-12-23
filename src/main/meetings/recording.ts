@@ -5,6 +5,7 @@ import type { Segment } from '@shared/types'
 import type { Context, LiveSession } from '../context'
 import { nextDisplayMedia } from '../lib/display-media'
 import { isEcho, mergeStreams } from './segments'
+import { Speaking } from './speaking'
 import type { MeetingStore } from './store'
 import { RATE, WavWriter } from './wav'
 
@@ -106,13 +107,16 @@ export class Recording {
   private saved = 0
   private done: (() => void) | undefined
   private closed = false
+  private ending = false
   private monitor: Monitor | undefined
+  private who: Speaking
   /** Linux: the sound server's own tool records what the loudspeakers play */
   private usesMonitor = false
 
   constructor(private readonly ctx: Context, private readonly store: MeetingStore, private readonly window: CaptureWindow,
     readonly id: string, private readonly onBroken: () => void) {
     for (const s of SOURCES) this.lanes[s] = new Lane(new WavWriter(join(store.folder(id), PARTS[s])))
+    this.who = new Speaking(store.folder(id))
     this.timer = setInterval(() => this.tick(), 100)
     this.window.onGone = () => void this.reconnect()
   }
@@ -131,11 +135,17 @@ export class Recording {
       this.monitor = new Monitor((pcm) => {
         if (!this.paused) this.audio('system', pcm, this.elapsed() - pcm.length / RATE - this.base)
       })
-      this.usesMonitor = await this.monitor.start()
+      // The microphone doesn't wait for it. Without it, the capture window records the computer's sound as well.
+      this.usesMonitor = true
+      void this.monitor.start().then((works) => {
+        if (works || this.ending) return
+        this.usesMonitor = false
+        this.send('start')
+      })
     }
     await this.connect()
     // "Recording" is only true once sound arrives, or once it is clear that it won't.
-    for (let i = 0; i < 60 && !this.lanes.mic.writer.samples && !this.lanes.mic.problem && !this.closed; i++) await new Promise((r) => setTimeout(r, 50))
+    for (let i = 0; i < 120 && !this.lanes.mic.writer.samples && !this.lanes.mic.problem && !this.closed; i++) await new Promise((r) => setTimeout(r, 25))
   }
 
   private async connect(): Promise<void> {
@@ -207,6 +217,11 @@ export class Recording {
     if (lane.problem) { lane.problem = ''; this.report() }
   }
 
+  /** The call page in the browser shows who is talking. */
+  speaking(name: string, on: boolean): void {
+    if (!this.closed) this.who.set(name, on && !this.paused, this.elapsed())
+  }
+
   failed(source: Source, message: string): void {
     if (this.closed) return
     console.error(`No sound from ${source}:`, message)
@@ -265,6 +280,7 @@ export class Recording {
 
   /** Closes the devices and the files. wait = also take what is still on its way. */
   async stop(wait = true): Promise<void> {
+    this.ending = true
     clearInterval(this.timer)
     this.window.onGone = undefined
     if (wait && this.ctx.getWindow('meeting-capture')) {
@@ -275,6 +291,7 @@ export class Recording {
       })
     }
     this.monitor?.stop()
+    this.who.end(this.elapsed())
     for (const s of SOURCES) this.lanes[s].writer.close()
     if (powerSaveBlocker.isStarted(this.awake)) powerSaveBlocker.stop(this.awake)
     // The last words of the live transcript are kept in case the final one fails.
@@ -304,7 +321,7 @@ class Monitor {
 
   async start(): Promise<boolean> {
     this.sink = await this.defaultSink()
-    if (!this.sink || !(await this.open())) return false
+    if (!this.sink || this.stopped || !(await this.open()) || this.stopped) return false
     this.timer = setInterval(async () => {
       const sink = await this.defaultSink()
       if (this.stopped || !sink || (sink === this.sink && this.child)) return

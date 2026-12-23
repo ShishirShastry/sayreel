@@ -80,7 +80,12 @@ class Recorder {
   }
 
   async start(micId: string | null, system: boolean): Promise<void> {
-    if (this.running) return
+    if (this.running) {
+      // The computer's sound is asked for later when the system's own tool can't record it.
+      if (!system || this.sources.includes('system')) return
+      this.sources = ['mic', 'system']
+      return this.reopen('system')
+    }
     this.micId = micId
     this.running = true
     this.paused = false

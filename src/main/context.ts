@@ -25,8 +25,24 @@ export interface Context {
   paths: { data: string; models: string; meetings: string; projects: string }
   /** Runs before the app quits */
   onQuit(fn: () => void | Promise<void>): void
-  /** Filled in as features register, in this order: speech, text, dictation, meetings, recorder */
-  services: { speech: SpeechService; text: TextService }
+  /** Filled in as features register, in this order: speech, text, dictation, meetings, recorder, screenshots, extension */
+  services: { speech: SpeechService; text: TextService; calls?: CallsService }
+}
+
+/** A call page in the browser, as its extension sees it */
+export interface BrowserCall {
+  page: string
+  app: 'meet' | 'zoom' | 'teams'
+  title?: string
+  /** false: the page is open, but the person isn't in the call */
+  joined: boolean
+}
+
+export interface CallsService {
+  /** Every call page that is open now, the newest last. While there is one, it counts and not the browser's use of the microphone. */
+  browser(calls: BrowserCall[]): void
+  /** Somebody else in the call starts or stops talking */
+  speaking(name: string, on: boolean): void
 }
 
 export interface TranscribeOptions {

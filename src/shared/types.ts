@@ -420,6 +420,8 @@ export interface Settings {
     presets: StylePreset[]
     defaultPresetId: string | null
   }
+  /** The browser extension may talk to the app */
+  extension: boolean
   screenshots: {
     /** Electron accelerators; empty = off */
     shortcuts: Record<ShotKind, string>
@@ -445,6 +447,12 @@ export interface StorageArea {
   /** Chosen, used after a restart */
   next: string | null
   nextFree: number | null
+}
+
+export interface ExtensionStatus {
+  browsers: string[]
+  connected: boolean
+  problem?: string
 }
 
 export type PermissionName = 'microphone' | 'camera' | 'screen' | 'accessibility'

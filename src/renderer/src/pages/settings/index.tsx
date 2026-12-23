@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { SummaryTemplate } from '@shared/types'
+import type { ExtensionStatus, SummaryTemplate } from '@shared/types'
 import { showKeys, toAccelerator } from '@/pages/dictation/keys'
-import { invoke } from '@/lib/api'
+import { invoke, on } from '@/lib/api'
 import { go } from '@/lib/route'
 import { Button, confirm, Dialog, Field, Icon, Kbd, Row, Segmented, Switch } from '@/ui'
 import '../setup/shell-pages.css'
@@ -46,6 +46,7 @@ export default function Page({ id }: { id?: string }) {
       <section id="settings-speech"><h2>Voice</h2><Mic /></section>
       <Shortcuts />
       <Meetings />
+      <Browser />
       <section aria-label="Advanced">
         <h2>Advanced</h2>
         <div className="rows">
@@ -163,6 +164,29 @@ function Meetings() {
         </Row>
         <Row title="Write a summary after each meeting"><Switch label="Write a summary after each meeting" checked={m.autoSummary} onChange={(autoSummary) => set({ autoSummary })} /></Row>
         <Row title="Keep the sound" hint="Off: only the text is kept once a meeting is transcribed."><Switch label="Keep the sound" checked={m.keepAudio} onChange={(keepAudio) => set({ keepAudio })} /></Row>
+      </div>
+    </section>
+  )
+}
+
+function Browser() {
+  const settings = useApp((s) => s.settings)
+  const [status, setStatus] = useState<ExtensionStatus>()
+  useEffect(() => {
+    invoke('extension:status').then(setStatus, () => {})
+    return on('extension:changed', setStatus)
+  }, [])
+  if (!settings) return null
+  const names = status?.browsers ?? []
+  const ready = names.length ? `Set up for ${names.join(', ')}.${status?.connected ? ' Connected.' : ''}` : 'No browser was found. It works with Chrome, Edge, Brave and Chromium.'
+  return (
+    <section id="settings-extension">
+      <h2>Browser</h2>
+      <div className="rows">
+        <Row title="Chrome extension" hint={!settings.extension ? 'Notices Google Meet, Zoom and Teams calls as you join, and adds people’s names.' : status?.problem ?? ready}>
+          {settings.extension && <Button kind="quiet" onClick={() => void invoke('app:openExternal', 'https://github.com/ShishirShastry/sayreel/tree/main/extension#readme')}>How to add it</Button>}
+          <Switch label="Chrome extension" checked={settings.extension} onChange={(extension) => void save({ extension })} />
+        </Row>
       </div>
     </section>
   )

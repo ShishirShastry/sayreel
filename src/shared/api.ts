@@ -51,7 +51,8 @@ export interface Requests {
   'meetings:delete': (id: string) => void
   'meetings:start': (opts?: { title?: string; app?: T.Meeting['app'] }) => string
   'meetings:stop': () => string | null
-  'meetings:active': () => { id: string; startedAt: string; paused: boolean } | null
+  /** elapsed: recorded seconds */
+  'meetings:active': () => { id: string; startedAt: string; paused: boolean; elapsed: number } | null
   'meetings:pause': (paused: boolean) => void
   /** From the hidden capture window. source: 'mic' is the person, 'system' is everybody else. 16 kHz mono. t = seconds since start */
   'meetings:audio': (source: 'mic' | 'system', pcm: Float32Array, t: number) => void
@@ -137,6 +138,10 @@ export interface Requests {
   'screenshots:preview': () => T.ShotPreview | null
   'screenshots:closePreview': (openEditor?: boolean) => void
 
+  // browser extension
+  /** Which browsers are set up, and whether one is connected now */
+  'extension:status': () => T.ExtensionStatus
+
   // writing big files from a window
   'files:beginSave': (suggestedName: string, ext: 'mp4' | 'webm' | 'mov' | 'gif' | 'png' | 'm4a' | 'wav' | 'srt') => { token: string; path: string } | null
   'files:write': (token: string, data: Uint8Array, position: number) => void
@@ -159,6 +164,9 @@ export interface Events {
   'meetings:live': { id: string; segments: T.Segment[]; partial?: string }
   'meetings:level': { mic: number; system: number }
   'meetings:callDetected': { app: NonNullable<T.Meeting['app']> }
+  /** The person left a call that was noticed in the browser */
+  'meetings:callEnded': null
+  'extension:changed': T.ExtensionStatus
   /** To the hidden capture window */
   'meetings:capture': { action: 'start' | 'stop' | 'pause' | 'resume'; micId: string | null; system?: boolean }
   'meetings:decode': { id: string; url: string }

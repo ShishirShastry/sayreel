@@ -16,6 +16,7 @@
     "icons": "electron --no-sandbox scripts/icons.mjs",
     "licences": "node scripts/licences.mjs",
     "package": "node scripts/package.mjs",
+    "extension": "node scripts/extension.mjs",
     "e2e": "node tests/e2e/app.mjs"
   },
   "dependencies": {

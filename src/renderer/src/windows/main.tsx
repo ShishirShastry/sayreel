@@ -31,7 +31,8 @@ export default function Main() {
     const off = [
       loadApp(),
       on('app:navigate', go),
-      on('meetings:callDetected', ({ app }) => setCall(app))
+      on('meetings:callDetected', ({ app }) => setCall(app)),
+      on('meetings:callEnded', () => setCall(null))
     ]
     return () => off.forEach((f) => f())
   }, [])
