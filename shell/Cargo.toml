@@ -21,11 +21,13 @@ rfd = "0.15"
 notify-rust = "4"
 keepawake = "0.5"
 trash = "5"
+webp = { version = "0.3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "3", features = ["v2_40"] }
 gtk = "0.19"
 gdk = "0.19"
+gdkx11-sys = "0.19"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

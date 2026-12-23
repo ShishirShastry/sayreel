@@ -47,7 +47,8 @@ await until(() => spawnSync('pactl', ['info'], { env }).status === 0, 'the sound
 for (const c of [['set-default-sink', 'speakers'], ['set-default-source', 'microphone']]) execFileSync('pactl', c, { env })
 const players = new Set()
 const play = (name, sink = 'voice') => {
-  const p = spawn('paplay', [`--device=${sink}`, fixture(name)], { env, stdio: 'ignore' })
+  // A voice reaches a real microphone at once, not in pieces of two seconds.
+  const p = spawn('paplay', ['--latency-msec=30', `--device=${sink}`, fixture(name)], { env, stdio: 'ignore' })
   players.add(p)
   p.on('exit', () => players.delete(p))
 }

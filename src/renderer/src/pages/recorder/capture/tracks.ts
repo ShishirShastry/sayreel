@@ -180,9 +180,16 @@ export class AudioRecorder {
   private fresh = true
   private closed = false
   private opening?: Promise<void>
+  /** The first sound is there. Devices take a moment, and what is said until then would be lost. A silent computer may never send any. */
+  readonly ready: Promise<void>
+  private heard!: () => void
 
   constructor(private o: Common & { bitrate: number }) {
     this.reader = new MediaStreamTrackProcessor({ track: o.track as MediaStreamAudioTrack }).readable.getReader()
+    this.ready = new Promise((resolve) => {
+      this.heard = resolve
+      setTimeout(resolve, 2000)
+    })
     void this.pump().catch(o.onError)
   }
 
@@ -207,6 +214,7 @@ export class AudioRecorder {
     for (;;) {
       const { value: data, done } = await this.reader.read()
       if (done || this.closed) { data?.close(); return }
+      this.heard()
       const t = this.o.timeline.at(this.o.clock.moment(data.timestamp))
       if (t === null) {
         this.fresh = true

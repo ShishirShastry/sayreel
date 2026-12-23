@@ -83,6 +83,27 @@ function dither(ctx: Ctx, W: number, H: number): void {
   ctx.fillRect(0, 0, W, H)
 }
 
+/** Three box blurs come close to a Gaussian blur with this deviation. Edges repeat. */
+export function softenPicture(data: Uint8ClampedArray, width: number, height: number, sigma: number): void {
+  const radius = Math.max(1, Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2))
+  const line = new Float32Array(Math.max(width, height))
+  const pass = (start: number, step: number, n: number): void => {
+    for (let i = 0; i < n; i++) line[i] = data[start + i * step]
+    let sum = line[0] * (radius + 1)
+    for (let i = 1; i <= radius; i++) sum += line[Math.min(n - 1, i)]
+    for (let i = 0; i < n; i++) {
+      data[start + i * step] = sum / (2 * radius + 1)
+      sum += line[Math.min(n - 1, i + radius + 1)] - line[Math.max(0, i - radius)]
+    }
+  }
+  for (let round = 0; round < 3; round++) {
+    for (let c = 0; c < 3; c++) {
+      for (let y = 0; y < height; y++) pass(y * width * 4 + c, 4, width)
+      for (let x = 0; x < width; x++) pass(x * 4 + c, width * 4, height)
+    }
+  }
+}
+
 export function background(project: VideoProject, W: number, H: number, image?: CanvasImageSource): OffscreenCanvas {
   const { canvas, ctx } = layer(W, H)
   const bg = project.style.background
@@ -99,10 +120,21 @@ export function background(project: VideoProject, W: number, H: number, image?: 
       const amount = Math.max(0, bg.blur <= 1 ? bg.blur * 48 : bg.blur) * (Math.min(W, H) / 1080)
       ctx.imageSmoothingQuality = 'high'
       if (amount >= 0.5) {
-        ctx.filter = `blur(${amount}px)`
         const m = amount * 2.5
-        cover(ctx, image, -m, -m, W + 2 * m, H + 2 * m)
-        ctx.filter = 'none'
+        if ('filter' in (ctx as object)) {
+          ctx.filter = `blur(${amount}px)`
+          cover(ctx, image, -m, -m, W + 2 * m, H + 2 * m)
+          ctx.filter = 'none'
+        } else {
+          // WebKit has no filters here. The picture is blurred small, which looks the same and is quick.
+          const k = Math.min(1, 4 / amount)
+          const small = layer(Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)))
+          cover(small.ctx, image, -m * k, -m * k, (W + 2 * m) * k, (H + 2 * m) * k)
+          const picture = small.ctx.getImageData(0, 0, small.canvas.width, small.canvas.height)
+          softenPicture(picture.data, picture.width, picture.height, amount * k)
+          small.ctx.putImageData(picture, 0, 0)
+          ctx.drawImage(small.canvas, 0, 0, W, H)
+        }
       } else cover(ctx, image, 0, 0, W, H)
     } else {
       ctx.fillStyle = '#23252b'

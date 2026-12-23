@@ -123,6 +123,11 @@ fn picture(name: &str, a: &Value, mut body: Vec<u8>) -> Outcome {
         swap(&mut p);
         return Ok((json!({ "width": p.width(), "height": p.height() }), p.into_raw()));
     }
+    if name == "webp" {
+        let p = image::load_from_memory(&body).map_err(text)?.into_rgba8();
+        let quality = a["quality"].as_f64().unwrap_or(0.8) as f32 * 100.0;
+        return Ok((Value::Null, webp::Encoder::from_rgba(&p, p.width(), p.height()).encode(quality).to_vec()));
+    }
     swap(&mut body);
     let p = image::RgbaImage::from_raw(n("width"), n("height"), body).ok_or("The picture has the wrong size")?;
     let mut out = Vec::new();

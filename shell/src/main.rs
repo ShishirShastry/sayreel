@@ -148,6 +148,11 @@ fn main() {
     if std::env::var_os("ELECTRON_RUN_AS_NODE").is_some() {
         as_node();
     }
+    // WebKitGTK takes whatever delay the sound server likes, up to two seconds. The first words would be lost.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("PULSE_LATENCY_MSEC").is_none() {
+        std::env::set_var("PULSE_LATENCY_MSEC", "40");
+    }
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(native::on_shortcut).build());
     // Tests run beside an installed app
     if std::env::var_os("SAYREEL_DATA").is_none() {

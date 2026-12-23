@@ -160,6 +160,7 @@ export class BrowserWindow extends EventEmitter {
   readonly webContents = new WebContents(this, this.id)
   url = ''
   private gone = false
+  private early: [string, object][] | null = []
   private loaded?: () => void
   private normal: Rectangle
   state: State
@@ -178,7 +179,12 @@ export class BrowserWindow extends EventEmitter {
     return new Promise((done, fail) => {
       this.loaded = done
       this.once('closed', () => fail(new Error('The window was closed')))
-      ask('window.create', { w: this.label, url: page, media: base, unseen: recording.test(url), options: { ...this.options, ...this.normal, x: this.options.x, y: this.options.y } }).catch((error: Error) => {
+      ask('window.create', { w: this.label, url: page, media: base, unseen: recording.test(url), options: { ...this.options, ...this.normal, x: this.options.x, y: this.options.y } }).then(() => {
+        const early = this.early ?? []
+        this.early = null
+        if (this.gone) return tell('window.destroy', { w: this.label })
+        for (const [what, a] of early) this.act(what, a)
+      }).catch((error: Error) => {
         this.onClosed()
         fail(error)
       })
@@ -212,6 +218,8 @@ export class BrowserWindow extends EventEmitter {
   }
   private act(what: string, a: object = {}): void {
     if (this.gone) return
+    // Asked before the window is there, for example to stay on top
+    if (this.early) return void this.early.push([what, a])
     ask<State>(`window.${what}`, { w: this.label, ...a }).then(({ v }) => { if (!this.gone && v?.bounds) this.keep(v) }, (error: Error) => { if (!this.gone) console.error(`${what}:`, error.message) })
   }
   show(): void { this.state = { ...this.state, visible: true, focused: true }; this.act('show') }
@@ -282,7 +290,8 @@ export const protocol = {
         if (given !== secret || !/^127\.0\.0\.1:\d+$/.test(request.headers.host ?? '')) return response.writeHead(403).end()
         const { range } = request.headers
         const got = await fn(new Request(`sayreel-media://${area}/${rest.join('/')}`, { method: request.method, headers: range ? { range } : {} }))
-        response.writeHead(got.status, { ...Object.fromEntries(got.headers), 'Access-Control-Allow-Origin': 'tauri://localhost', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length', 'Access-Control-Allow-Headers': 'range' })
+        // The names are small, as fromEntries gives them: twice the same header would count as none.
+        response.writeHead(got.status, { ...Object.fromEntries(got.headers), 'access-control-allow-origin': 'tauri://localhost', 'access-control-expose-headers': 'Content-Range, Content-Length', 'access-control-allow-headers': 'range' })
         if (!got.body) return response.end()
         const body = Readable.fromWeb(got.body as never)
         body.on('error', () => response.destroy()).pipe(response).on('close', () => body.destroy())
@@ -340,6 +349,8 @@ export const nativeImage = {
   createFromBuffer: decoded,
   createFromBitmap: (pixels: Buffer, { width, height }: Size) => new NativeImage(pixels, { width, height })
 }
+
+ipcMain.handle('shell:webp', async (_, png, quality) => new Uint8Array((await ask('image.webp', { quality }, png as Uint8Array)).body))
 
 // ---------- What is on the screen ----------
 const helper = () => findHelper({

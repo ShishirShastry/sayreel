@@ -18,7 +18,6 @@ x11rb::atom_manager! {
         _GTK_FRAME_EXTENTS,
         _NET_CLIENT_LIST,
         _NET_CLIENT_LIST_STACKING,
-        _NET_FRAME_EXTENTS,
         _NET_WM_NAME,
         _NET_WM_PID,
         _NET_WM_STATE,
@@ -135,7 +134,7 @@ impl Screen {
         let name = class.split(|b| *b == 0).nth(1).filter(|n| !n.is_empty()).map(|n| String::from_utf8_lossy(n).into_owned());
         name.unwrap_or_else(|| std::fs::read_to_string(format!("/proc/{}/comm", self.pid(window))).unwrap_or_default().trim().to_string())
     }
-    /// The visible part with its title bar, or None for a hidden window
+    /// The visible part without the window manager's title bar, as the app follows it, or None for a hidden window
     pub fn bounds(&self, window: Window) -> Option<Rect> {
         match self.state(window) {
             Ok(State::Seen { bounds, .. }) => Some(bounds),
@@ -159,19 +158,18 @@ impl Screen {
             }
             let place = self.c.translate_coordinates(window, self.root, 0, 0)?.reply()?;
             let outside = self.c.get_geometry(top)?.reply()?;
-            // The title bar belongs to the picture, the shadow some programs draw themselves doesn't.
-            let sides = |name, sign: i32| match self.numbers(window, name)[..] {
-                [l, r, t, b] => [l, r, t, b].map(|n| (n as i32).clamp(0, 1000) * sign),
+            // The shadow that some programs draw themselves doesn't belong to the picture.
+            let sides = |name| match self.numbers(window, name)[..] {
+                [l, r, t, b] => [l, r, t, b].map(|n| (n as i32).clamp(0, 1000)),
                 _ => [0; 4],
             };
-            let shadow = sides(self.atoms._GTK_FRAME_EXTENTS, -1);
-            let [left, right, above, below] = if shadow != [0; 4] { shadow } else { sides(self.atoms._NET_FRAME_EXTENTS, 1) };
+            let [left, right, above, below] = sides(self.atoms._GTK_FRAME_EXTENTS);
             let corner = (outside.x as i32, outside.y as i32);
             let border = 2 * outside.border_width as i32;
             let (x, y) = (place.dst_x as i32, place.dst_y as i32);
-            let (x1, y1) = ((x - left).max(corner.0), (y - above).max(corner.1));
-            let x2 = (x + inside.width as i32 + right).min(corner.0 + outside.width as i32 + border);
-            let y2 = (y + inside.height as i32 + below).min(corner.1 + outside.height as i32 + border);
+            let (x1, y1) = ((x + left).max(corner.0), (y + above).max(corner.1));
+            let x2 = (x + inside.width as i32 - right).min(corner.0 + outside.width as i32 + border);
+            let y2 = (y + inside.height as i32 - below).min(corner.1 + outside.height as i32 + border);
             if x2 <= x1 || y2 <= y1 {
                 return Ok(State::Hidden);
             }

@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { screen } from 'electron'
 import type { Box } from './cursor'
 
@@ -38,11 +38,20 @@ export function followWindow(sourceId: string, onChange: (box: Box | null) => vo
       onChange(box && screen.screenToDipRect(null, box))
     }, () => onChange(null))
   } else {
+    // Our own program for Linux leaves out the shadow that some programs draw around their windows. The Tauri shell always uses it.
+    let shadow = [0, 0, 0, 0]
+    if (process.env.SAYREEL_SHELL) {
+      execFile('xprop', ['-id', String(id), '_GTK_FRAME_EXTENTS'], (_, text) => {
+        const n = /= ([\d, ]+)/.exec(text ?? '')?.[1].split(',').map(Number)
+        if (n?.length === 4) shadow = n
+      })
+    }
     const ask = (): void => {
       let text = ''
       run('xwininfo', ['-id', String(id)], (line) => { text += `${line}\n` }, () => {
         const get = (name: string): number => Number(new RegExp(`${name}:\\s*(-?\\d+)`).exec(text)?.[1] ?? NaN)
-        const box = four([get('Absolute upper-left X'), get('Absolute upper-left Y'), get('Width'), get('Height')].join(' '))
+        const [left, right, above, below] = shadow
+        const box = four([get('Absolute upper-left X') + left, get('Absolute upper-left Y') + above, get('Width') - left - right, get('Height') - above - below].join(' '))
         const scale = screen.getPrimaryDisplay().scaleFactor
         onChange(box && { x: box.x / scale, y: box.y / scale, width: box.width / scale, height: box.height / scale })
         if (box) timer = setTimeout(ask, 400)

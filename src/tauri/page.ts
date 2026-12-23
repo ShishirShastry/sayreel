@@ -46,6 +46,7 @@ if (location.protocol !== 'data:' && window.top === window) {
   })
   computerSound()
   trackReader()
+  webp()
 }
 
 /**
@@ -114,6 +115,17 @@ const player = `registerProcessor('computer-sound', class extends AudioWorkletPr
     return true
   }
 })`
+
+/** WebKit writes a PNG when it is asked for WebP. */
+function webp(): void {
+  const { convertToBlob } = OffscreenCanvas.prototype
+  OffscreenCanvas.prototype.convertToBlob = async function (options) {
+    const blob = await convertToBlob.call(this, options)
+    if (options?.type !== 'image/webp' || blob.type === options.type) return blob
+    const png = new Uint8Array(await blob.arrayBuffer())
+    return new Blob([await ask('shell:webp', png, options.quality ?? 0.8) as Uint8Array<ArrayBuffer>], { type: options.type })
+  }
+}
 
 /** WebKit has no MediaStreamTrackProcessor. The recorder reads pictures of the camera and sound through it. */
 function trackReader(): void {

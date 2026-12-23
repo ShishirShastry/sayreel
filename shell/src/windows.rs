@@ -171,7 +171,37 @@ fn allow_microphone(w: &WebviewWindow) {
 /// Shows a window. Without `active` the app in front keeps the keyboard.
 fn show(w: &WebviewWindow, active: bool) -> tauri::Result<()> {
     if active {
+        // Windows are made without the keys, and get them back only after they were drawn once. That is too late here.
+        // Window managers also ignore a wish for the keys that carries no time, or comes before they know the window.
+        #[cfg(target_os = "linux")]
+        {
+            use gtk::prelude::{GtkWindowExt, ObjectExt, ObjectType, WidgetExt};
+            let window = w.gtk_window()?;
+            let shown = window.is_mapped();
+            window.set_accept_focus(true);
+            window.set_focus_on_map(true);
+            w.show()?;
+            let take = move |window: &gtk::ApplicationWindow| {
+                if let Some(gdk) = window.window().filter(|g| g.type_().name() == "GdkX11Window") {
+                    window.present_with_time(unsafe { gdk_x11_sys::gdk_x11_get_server_time(gdk.as_ptr() as *mut _) });
+                } else {
+                    window.present();
+                }
+            };
+            if shown {
+                take(&window);
+            } else {
+                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(40), move || {
+                    if window.is_visible() {
+                        take(&window);
+                    }
+                });
+            }
+            return Ok(());
+        }
+        #[cfg(not(target_os = "linux"))]
         w.show()?;
+        #[cfg(not(target_os = "linux"))]
         return w.set_focus();
     }
     #[cfg(target_os = "macos")]

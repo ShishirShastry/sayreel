@@ -131,7 +131,10 @@ class Page extends EventEmitter {
   }
   geometry(id) {
     try {
-      return Object.fromEntries(execFileSync('xdotool', ['getwindowgeometry', '--shell', id], { encoding: 'utf8', stdio: 'pipe' }).trim().split('\n').map((l) => l.split('=')).map(([k, v]) => [k, Number(v)]))
+      // xdotool counts the title bar twice.
+      const text = execFileSync('xwininfo', ['-id', id], { encoding: 'utf8', stdio: 'pipe' })
+      const n = (name) => Number(new RegExp(`${name}:\\s*(-?\\d+)`).exec(text)[1])
+      return { X: n('Absolute upper-left X'), Y: n('Absolute upper-left Y'), WIDTH: n('Width'), HEIGHT: n('Height') }
     } catch { return null }
   }
   async screenshot({ path }) {

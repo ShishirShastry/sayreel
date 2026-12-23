@@ -74,7 +74,7 @@ class Capture {
     if (mic) this.audio.set('mic', new AudioRecorder({ ...this.common('mic', mic.getAudioTracks()[0]), bitrate: 128_000 }))
     const system = silent ? undefined : screen?.getAudioTracks()[0]
     if (system) this.audio.set('system', new AudioRecorder({ ...this.common('system', system), bitrate: 192_000 }))
-    await Promise.all([...this.video.values()].map((v) => v.ready))
+    await Promise.all([...[...this.video.values()].map((v) => v.ready), this.audio.get('mic')?.ready])
 
     // Only trust what the system says it really does.
     const settings = (track?.getSettings() ?? {}) as MediaTrackSettings & { cursor?: string }
