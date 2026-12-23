@@ -169,9 +169,14 @@ const journeys = {
       await click([[300, 180]])
       await until(() => other.page.evaluate(() => document.hasFocus() && document.activeElement.tagName === 'TEXTAREA'), 'the text field to be chosen', 10)
       step('speak')
-      await k.ask('dictation:start')
       const overlay = await k.windowOf('dictation-overlay')
-      await overlay.getByText(/quick reply/).waitFor({ timeout: 40_000 })
+      const shown = []
+      await k.ask('dictation:start')
+      await until(async () => {
+        const text = await overlay.locator('body').innerText()
+        if (text !== shown.at(-1)) shown.push(text)
+        return /quick reply/i.test(text)
+      }, 'the words', 25).catch((error) => { throw new Error(`${error.message}. Shown: ${JSON.stringify(shown)}`) })
       await overlay.screenshot({ path: join(pictures, 'dictation-overlay.png') })
       await wait(7000)
       step('the text lands in the other app')

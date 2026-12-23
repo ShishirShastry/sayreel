@@ -51,6 +51,17 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 6
         run: node tests/e2e/app.mjs out/main/index.js pictures
+      - name: Let apps use the microphone
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # The test computer has it switched off. On a person's computer the app says so and where to change it.
+          $at = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($key in "HKLM:\$at", "HKCU:\$at", "HKCU:\$at\NonPackaged") {
+            "$key was: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).Value)"
+            if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
+            Set-ItemProperty $key Value Allow
+          }
       - name: Use it
         if: ${{ !cancelled() }}
         timeout-minutes: 15

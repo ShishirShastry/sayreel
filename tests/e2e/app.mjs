@@ -20,6 +20,8 @@ const app = await _electron.launch({
   // Otherwise every page is told that the system prefers light
   colorScheme: null
 })
+// Asked for now: once the app has ended, there is no answer any more.
+const program = app.process()
 const problems = []
 const listen = (page) => {
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`${page.url().split('?')[1]}: ${m.text()}`) })
@@ -190,7 +192,6 @@ try {
     if (!refused) throw new Error('A file link was opened')
   })
   await step('one Quit ends the app, also after its window was closed', async () => {
-    const program = app.process()
     const ended = new Promise((r) => program.once('exit', () => r(true)))
     await app.evaluate(({ app: a, BrowserWindow }) => {
       BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=main')).close()
@@ -199,7 +200,6 @@ try {
     if (!await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 10_000))])) throw new Error('The app still runs 10 s after Quit')
   })
 } finally {
-  const program = app.process()
   const done = app.close()
   await Promise.race([done, new Promise((r) => setTimeout(r, 12_000))])
   if (program.exitCode === null) program.kill('SIGKILL')
