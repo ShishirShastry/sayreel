@@ -1,29 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DictationState, Settings } from '@shared/types'
 import { invoke, on } from '@/lib/api'
+import { tapPcm } from '@/lib/pcm'
 import './dictation-overlay.css'
 
-// Runs on the audio thread. Sends pieces of 50 ms; "flush" sends the rest and answers.
-const worklet = `registerProcessor('dictation-mic', class extends AudioWorkletProcessor {
-  constructor() {
-    super()
-    this.buffer = new Float32Array(800)
-    this.length = 0
-    this.port.onmessage = () => { this.send(); this.port.postMessage('flushed') }
-  }
-  send() {
-    if (this.length) this.port.postMessage(this.buffer.slice(0, this.length))
-    this.length = 0
-  }
-  process([input]) {
-    const from = input[0]
-    if (from) for (let i = 0; i < from.length; i++) {
-      this.buffer[this.length++] = from[i]
-      if (this.length === this.buffer.length) this.send()
-    }
-    return true
-  }
-})`
 /** People press stop on the last syllable; listening goes on for a moment. */
 const TAIL = 280
 
@@ -48,39 +28,25 @@ async function openMic(micId: string | null, onLevel: (level: number) => void, e
     if (micId && (error.name === 'OverconstrainedError' || error.name === 'NotFoundError')) return navigator.mediaDevices.getUserMedia({ audio })
     throw error
   })
-  const context = new AudioContext({ sampleRate: 16000 })
-  const release = async (): Promise<void> => {
-    for (const track of stream.getTracks()) track.stop()
-    if (context.state !== 'closed') await context.close()
-  }
+  const release = (): void => { for (const track of stream.getTracks()) track.stop() }
   try {
-    const url = URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' }))
-    await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url))
-    const node = new AudioWorkletNode(context, 'dictation-mic', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' })
-    let flushed = (): void => {}
-    node.port.onmessage = ({ data }: MessageEvent<Float32Array | 'flushed'>) => {
-      if (data === 'flushed') return flushed()
+    const tap = await tapPcm(stream, (pcm) => {
+      if (!pcm.length) return
       let sum = 0
-      for (const v of data) sum += v * v
-      onLevel(Math.min(1, Math.sqrt(sum / data.length) * 7))
-      void invoke('dictation:audio', data)
-    }
-    context.createMediaStreamSource(stream).connect(node)
-    // The output is silent; being connected keeps the node running.
-    node.connect(context.destination)
-    await context.resume()
+      for (const v of pcm) sum += v * v
+      onLevel(Math.min(1, Math.sqrt(sum / pcm.length) * 7))
+      void invoke('dictation:audio', pcm)
+    }, 0.05)
     stream.getAudioTracks()[0].onended = ended
     return {
       close: async () => {
         await new Promise((r) => setTimeout(r, TAIL))
-        const done = new Promise<void>((r) => { flushed = r })
-        node.port.postMessage('flush')
-        await Promise.race([done, new Promise((r) => setTimeout(r, 500))])
-        await release()
+        await tap.close()
+        release()
       }
     }
   } catch (error) {
-    await release()
+    release()
     throw error
   }
 }

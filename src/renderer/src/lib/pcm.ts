@@ -35,17 +35,20 @@ export interface PcmTap {
 
 /** Pieces keep coming, as silence, while the source is quiet or its track has ended. */
 export async function tapPcm(stream: MediaStream, onPiece: (pcm: Float32Array) => void, pieceSeconds = 0.1): Promise<PcmTap> {
-  // No loudspeaker is needed, and Chromium resamples the source to the context's rate.
-  const context = new AudioContext({ sampleRate: RATE, sinkId: { type: 'none' } } as AudioContextOptions)
+  // Chromium resamples the source to the context's rate. WebKit gives only silence then, so there it is done here.
+  const chromium = navigator.userAgent.includes('Chrome/')
+  // No loudspeaker is needed.
+  const context = new AudioContext({ sampleRate: chromium ? RATE : undefined, sinkId: { type: 'none' } } as AudioContextOptions)
+  const resampler = new Resampler(context.sampleRate)
   try {
     const url = URL.createObjectURL(new Blob([workletCode], { type: 'text/javascript' }))
     await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url))
     const source = context.createMediaStreamSource(new MediaStream(stream.getAudioTracks()))
     const node = new AudioWorkletNode(context, 'pcm-pieces', {
-      numberOfOutputs: 1, processorOptions: { size: Math.round(RATE * pieceSeconds) }
+      numberOfOutputs: 1, processorOptions: { size: Math.round(context.sampleRate * pieceSeconds) }
     })
     let flushed = (): void => {}
-    node.port.onmessage = ({ data }) => (data === 'flushed' ? flushed() : onPiece(data as Float32Array))
+    node.port.onmessage = ({ data }) => (data === 'flushed' ? flushed() : onPiece(resampler.push(data as Float32Array)))
     source.connect(node).connect(context.destination)
     if (context.state !== 'running') await context.resume()
     return {
