@@ -682,6 +682,7 @@ listen(({ head, body }) => {
 
 /** Before the app's own code runs */
 export async function prepare(): Promise<void> {
-  await list().catch((error) => console.warn('The screens could not be listed:', error.message))
+  // On a Mac, asking for the screens asks the person for access. That waits until something needs them.
+  if (!mac || systemPreferences.getMediaAccessStatus('screen') === 'granted') await list().catch((error) => console.warn('The screens could not be listed:', error.message))
   dark = (await ask<boolean | null>('theme')).v ?? false
 }
