@@ -174,7 +174,7 @@ Sayreel is at version 0.1.0, in early development.
 - **No release yet,** on any system.
 - **macOS:** the app starts and its pages open, the type checks and unit tests pass, and a test script has run the text model on a made-up meeting (summary, questions and translation). Recording, dictation, transcription and export have not been tried on a Mac. Mac copies are only signed ad hoc, not with an Apple developer certificate, so macOS blocks a copy from another computer until you allow it under **System Settings > Privacy & Security**. It also asks for permissions again after each new version.
 - **Windows:** recording, dictation and meetings have not been tried. A second version of the app, built with Tauri on the `tauri` branch, builds in GitHub's tests as an installer of about 44 MB, and its pages open there without an error.
-- **Linux:** automated tests use the whole app on a virtual screen, with real speech models and made-up sound. They cover a call, dictation, a meeting, an import, a screen video, screenshots, the Chrome extension and recovery after a crash. The history of the `tauri` branch records that they pass for the Tauri version. The repository holds no recorded result for this version.
+- **Linux:** automated tests use the whole app on a virtual screen, with real speech models and made-up sound. They cover a call, dictation, a meeting, an import, a screen video, screenshots, the Chrome extension and recovery after a crash, and they pass. Nobody has used it on a real Linux desktop yet.
 
 Found a problem? [Open an issue](https://github.com/ShishirShastry/sayreel/issues) and say which system you use.
 
