@@ -54,7 +54,8 @@ export function unpack(all: Uint8Array): unknown {
     if ($ === 'undefined') return undefined
     if ($ === 'number') return Number(inside)
     if ($ === 'Date') return new Date(inside as number)
-    const bytes = all.slice(start + at, start + at + n)
+    // A Buffer's own slice() would not copy.
+    const bytes = Uint8Array.prototype.slice.call(all, start + at, start + at + n)
     if ($ === 'ArrayBuffer') return bytes.buffer
     const Type = kinds[$ as Kind] ?? Uint8Array
     return new Type(bytes.buffer, 0, n / Type.BYTES_PER_ELEMENT)

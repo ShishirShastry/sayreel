@@ -53,9 +53,9 @@ if (location.protocol !== 'data:' && window.top === window) {
  * listens (native/, --sound) and its samples become a stream here. The picture is only there because the callers expect one.
  */
 function computerSound(): void {
-  const media = navigator.mediaDevices
-  if (!media) return
-  media.getDisplayMedia = async (options) => {
+  if (!('MediaDevices' in window)) return
+  // On the prototype, because the object itself may be made anew.
+  const getDisplayMedia = async (options?: DisplayMediaStreamOptions): Promise<MediaStream> => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 16, height: 16 })
     canvas.getContext('2d')
     const stream = canvas.captureStream(1)
@@ -93,6 +93,7 @@ function computerSound(): void {
     stream.addTrack(track)
     return stream
   }
+  Object.defineProperty(MediaDevices.prototype, 'getDisplayMedia', { value: getDisplayMedia, configurable: true })
 }
 
 /** Plays samples as they come, and keeps about a tenth of a second in hand. Too much is let go bit by bit, so that sound and picture stay together. */

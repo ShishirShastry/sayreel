@@ -89,6 +89,9 @@ pub fn create(app: &AppHandle, shell: &Arc<Shell>, a: &Value) -> Result<(), Stri
             view.inner().connect_web_process_terminated(move |_, _| told.tell("window", json!({ "w": name, "event": "crashed" })));
         });
     }
+    if a["unseen"] == true {
+        unseen(&w)?;
+    }
     let (told, own) = (shell.clone(), w.clone());
     w.on_window_event(move |event| {
         let name = match event {
@@ -109,6 +112,37 @@ pub fn create(app: &AppHandle, shell: &Arc<Shell>, a: &Value) -> Result<(), Stri
         };
         told.tell("window", json!({ "w": own.label(), "event": name, "state": state(&own) }));
     });
+    Ok(())
+}
+
+/// WebKit gives a page that nobody sees no microphone, and slows it down. Windows that only record are never shown,
+/// so there the page gets a place where it counts as seen.
+fn unseen(w: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        // Outside of the screen on X11, where the window manager leaves it alone. Wayland knows no places, so there it is see-through.
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+        let window = w.gtk_window().map_err(|e| e.to_string())?;
+        window.set_accept_focus(false);
+        window.set_focus_on_map(false);
+        window.set_opacity(0.0);
+        window.realize();
+        if let Some(gdk) = window.window() {
+            gdk.set_override_redirect(true);
+        }
+        window.move_(-4000, -4000);
+        window.show_all();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let ns = w.ns_window().map_err(|e| e.to_string())? as *const objc2_app_kit::NSWindow;
+        unsafe {
+            (*ns).setAlphaValue(0.0);
+            (*ns).setIgnoresMouseEvents(true);
+            (*ns).orderBack(None);
+        }
+    }
+    _ = w;
     Ok(())
 }
 

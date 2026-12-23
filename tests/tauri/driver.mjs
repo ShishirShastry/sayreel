@@ -76,7 +76,7 @@ class Locator {
       if (hit.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }))) { const g = hit.closest('button,a,input,textarea,select,[tabindex],[contenteditable]'); g ? g.focus() : document.activeElement?.blur() }
       hit.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerId: 1, isPrimary: true }))
       hit.dispatchEvent(new MouseEvent('mouseup', at))
-      hit.click()
+      hit.click ? hit.click() : hit.dispatchEvent(new MouseEvent('click', at))
       return true`, 'click', timeout)
   }
   fill(text) {

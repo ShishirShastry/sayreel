@@ -138,6 +138,8 @@ export const screen = new Screen()
 
 // ---------- Windows ----------
 let made = 0
+/** Windows that only record and are never shown */
+const recording = /window=(meeting|recorder)-capture/
 const all = new Map<string, BrowserWindow>()
 
 class WebContents extends EventEmitter {
@@ -176,7 +178,7 @@ export class BrowserWindow extends EventEmitter {
     return new Promise((done, fail) => {
       this.loaded = done
       this.once('closed', () => fail(new Error('The window was closed')))
-      ask('window.create', { w: this.label, url: page, media: base, options: { ...this.options, ...this.normal, x: this.options.x, y: this.options.y } }).catch((error: Error) => {
+      ask('window.create', { w: this.label, url: page, media: base, unseen: recording.test(url), options: { ...this.options, ...this.normal, x: this.options.x, y: this.options.y } }).catch((error: Error) => {
         this.onClosed()
         fail(error)
       })
@@ -434,7 +436,7 @@ ipcMain.handle('shell:soundStart', async () => {
       if (!whole) return
       const samples = new Float32Array(new Uint8Array(rest.subarray(0, whole)).buffer)
       rest = Buffer.from(rest.subarray(whole))
-      for (const w of all.values()) if (/window=(meeting|recorder)-capture/.test(w.url)) w.webContents.send('shell:sound', { id, samples })
+      for (const w of all.values()) if (recording.test(w.url)) w.webContents.send('shell:sound', { id, samples })
     })
   })
 })
