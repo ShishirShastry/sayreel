@@ -1,4 +1,4 @@
-# Builds the Tauri version on Windows and tries it there. The files stay with the run; nothing is published.
+# Builds the Tauri version on each system and tries it there. The files stay with the run; nothing is published.
 name: Tauri
 on:
   push:
@@ -10,30 +10,62 @@ concurrency:
   group: tauri-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, runner: windows-latest, program: Sayreel.exe, bundle: nsis/*.exe }
+          - { system: mac, runner: macos-latest, program: bundle/macos/Sayreel.app/Contents/MacOS/Sayreel, bundle: signed/*.zip }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    defaults:
+      run: { shell: bash }
+    env:
+      SHELL_KIND: tauri
+      TAURI_APP: ${{ github.workspace }}/shell/target/release/${{ matrix.program }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: shell }
-      - run: npm ci
-      - run: npm test
-      - run: node scripts/tauri.mjs
-      - name: Open every page
-        shell: bash
-        run: node tests/e2e/app.mjs out/core/start.js pictures
-        env:
-          SHELL_KIND: tauri
-          TAURI_APP: ${{ github.workspace }}/shell/target/release/Sayreel.exe
-          VERBOSE: 1
-      - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: windows
+          workspaces: shell
+          cache-on-failure: true
+      - run: npm ci
+      - name: Capture program
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            rustup target add x86_64-pc-windows-gnu
+            CARGO_TARGET_DIR="$RUNNER_TEMP/capture" bash native/win/build.sh
+            choco install ffmpeg -y --no-progress > /dev/null
+          else
+            bash native/mac/build.sh
+            brew install --quiet ffmpeg
+          fi
+      - run: npx tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        id: units
+        run: SHELL_KIND= TAURI_APP= npm test
+      - name: Build
+        id: build
+        if: ${{ !cancelled() }}
+        run: node scripts/tauri.mjs
+      - name: Sign for the Mac
+        if: ${{ runner.os == 'macOS' && steps.build.outcome == 'success' }}
+        run: |
+          bash scripts/finish-mac.sh shell/target/release/bundle/macos/Sayreel.app shell/target/release/bundle/signed
+          echo "TAURI_APP=$PWD/shell/target/release/bundle/signed/Sayreel.app/Contents/MacOS/Sayreel" >> "$GITHUB_ENV"
+      - name: Open every page
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 6
+        run: VERBOSE=1 node tests/e2e/app.mjs out/core/start.js pictures
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.system }}
           path: |
-            shell/target/release/bundle/nsis/*.exe
+            shell/target/release/bundle/${{ matrix.bundle }}
             pictures
           if-no-files-found: ignore

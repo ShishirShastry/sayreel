@@ -134,7 +134,7 @@ describe('export', () => {
   it('writes a Word file that other programs can open', () => {
     const file = join(folder(), 'x.docx')
     writeFileSync(file, exportMeeting(meeting, 'docx'))
-    const out = execFileSync('python3', ['-I', '-c', `
+    const out = execFileSync('python3', ['-I', '-X', 'utf8', '-c', `
 import sys, zipfile
 import xml.dom.minidom as d
 z = zipfile.ZipFile(sys.argv[1])
@@ -147,7 +147,7 @@ print(z.read('word/document.xml').decode())`, file]).toString()
   it('puts every conversation into one Word file, in full', () => {
     const file = join(folder(), 'all.docx')
     writeFileSync(file, toDocx([meeting, { ...meeting, title: 'Second meeting' }]))
-    const out = execFileSync('python3', ['-I', '-c', 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode())', file]).toString()
+    const out = execFileSync('python3', ['-I', '-X', 'utf8', '-c', 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode())', file]).toString()
     expect(out.match(/pageBreakBefore/g)).toHaveLength(2)
     expect(out).toContain('Second meeting')
     const escaped = (t: string): string => t.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
