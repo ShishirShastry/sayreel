@@ -1,0 +1,11 @@
+<!doctype html><title>...</title><script>
+(async()=>{const r={ua:navigator.userAgent}
+const t=async(k,f)=>{try{r[k]=await Promise.race([f(),new Promise((_,n)=>setTimeout(()=>n(Error('timeout')),8000))])}catch(e){r[k]='ERR '+e.name+': '+e.message}}
+for(const k of['VideoEncoder','VideoDecoder','AudioEncoder','AudioDecoder','VideoFrame','OffscreenCanvas','AudioWorkletNode','MediaStreamTrackProcessor','EyeDropper'])r[k]=k in window
+r.secure=isSecureContext;r.media=!!navigator.mediaDevices;r.gdm=!!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)
+r.webgl2=!!document.createElement('canvas').getContext('webgl2');r.offscreen2d=!!(window.OffscreenCanvas&&new OffscreenCanvas(9,9).getContext('2d'));r.webgpu=!!navigator.gpu
+for(const[n,c,w,h]of[['h264_1080','avc1.640028',1920,1080],['h264_4k','avc1.640033',3840,2160],['hevc_4k','hvc1.1.6.L153.B0',3840,2160],['vp9','vp09.00.40.08',1920,1080],['av1','av01.0.08M.08',1920,1080]])await t(n,async()=>(await VideoEncoder.isConfigSupported({codec:c,width:w,height:h,bitrate:2e7,framerate:60})).supported)
+for(const c of['mp4a.40.2','opus'])await t(c,async()=>(await AudioEncoder.isConfigSupported({codec:c,sampleRate:48000,numberOfChannels:2,bitrate:128000})).supported)
+await t('encode1080_fps',async()=>{let n=0,err;const e=new VideoEncoder({output:()=>n++,error:x=>err=x});e.configure({codec:'avc1.640028',width:1920,height:1080,bitrate:2e7,framerate:60});const c=new OffscreenCanvas(1920,1080),g=c.getContext('2d'),s=performance.now();for(let i=0;i<120;i++){g.fillStyle=`hsl(${i*3} 80% 50%)`;g.fillRect(i*9,0,900,1080);const f=new VideoFrame(c,{timestamp:i*16667});e.encode(f,{keyFrame:i%60==0});f.close();while(e.encodeQueueSize>8)await new Promise(q=>setTimeout(q,1))}await e.flush();if(err)throw err;return `${n} frames, ${Math.round(120e3/(performance.now()-s))} fps`})
+document.title='DONE '+JSON.stringify(r)})()
+</script>

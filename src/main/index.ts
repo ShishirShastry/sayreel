@@ -202,7 +202,11 @@ async function start(): Promise<void> {
     event.preventDefault()
     if (quitting) return
     quitting = true
-    const done = Promise.allSettled(quitters.map(async (fn) => fn()))
+    const done = Promise.allSettled(quitters.map(async (fn, i) => {
+      const start = Date.now()
+      await fn()
+      if (Date.now() - start > 1000) console.error(`Closing part ${i + 1} took ${Date.now() - start} ms`)
+    }))
     void Promise.race([done, new Promise((r) => setTimeout(r, 8000))]).then(() => {
       finished = true
       app.quit()

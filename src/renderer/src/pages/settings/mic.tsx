@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Row, toast } from '@/ui'
+import { invoke } from '@/lib/api'
 import { save, useApp } from './state'
 
 const codes = ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'pl', 'cs', 'sk', 'sl', 'hr', 'hu', 'ro', 'bg', 'el', 'da', 'sv', 'no', 'fi', 'et', 'lv', 'lt', 'uk', 'ru', 'tr', 'ar', 'he', 'hi', 'bn', 'gu', 'kn', 'ml', 'mr', 'pa', 'ta', 'te', 'ur', 'fa', 'id', 'ms', 'tl', 'sw', 'ca', 'vi', 'th', 'ja', 'ko', 'zh']
@@ -14,8 +15,13 @@ export function Mic() {
   const micId = settings?.micId ?? null
 
   useEffect(() => {
-    const read = (): void => void navigator.mediaDevices.enumerateDevices().then((all) => setMics(all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')))
-    read()
+    const read = async (): Promise<void> => {
+      // On a Mac even the list of microphones makes the system ask. That waits until one is used.
+      if ((await invoke('permissions:get')).microphone === 'ask') return
+      const all = await navigator.mediaDevices.enumerateDevices()
+      setMics(all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications'))
+    }
+    void read()
     navigator.mediaDevices.addEventListener('devicechange', read)
     return () => navigator.mediaDevices.removeEventListener('devicechange', read)
   }, [testing])

@@ -24,7 +24,7 @@ function record() {
   const size = width * height * 3 / 2
   // Frames go to ffmpeg at a fixed rate counted in recorded time, so that pauses are really left out.
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${width}x${height}`, '-r', String(fps), '-i', 'pipe:0',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-g', String(fps), '-bf', '0', '-flush_packets', '1', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', output],
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', String(fps), '-bf', '0', '-flush_packets', '1', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', output],
   { stdio: ['pipe', 'ignore', 'inherit'] })
   ff.on('error', () => fail('encoder', 'ffmpeg is missing'))
   let base = 0
