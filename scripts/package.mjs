@@ -1,6 +1,7 @@
 // Makes the app for one system, from any system:
 //   node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir | --zip] [--skip-build] [--out <built app folder>]
 // --zip makes only a zip to unpack and start: the Windows installer needs Windows or a working Wine.
+// --stage <folder> stops before the app is made and leaves the Tauri version's parts there; scripts/tauri.mjs uses it.
 // npm only installs native parts for the computer it runs on, so this copies the plain packages, fetches the
 // right native ones with `npm pack`, and runs electron-builder in that folder. Programs from native/bin/<system>/
 // go into resources/bin. Only the newest result for each system and processor stays in dist.
@@ -36,16 +37,17 @@ const native = {
     : [`@node-llama-cpp/${os}-${arch}`, ...(arch === 'x64' ? [`@node-llama-cpp/${os}-x64-vulkan`] : [])]
 }
 
-if (!flag('--skip-build') && !flag('--out')) run('npx', ['electron-vite', 'build'], { cwd: root, shell: windowsHost })
+const main = flag('--stage') ? 'core' : 'main'
+if (!flag('--stage') && !flag('--skip-build') && !flag('--out')) run('npx', ['electron-vite', 'build'], { cwd: root, shell: windowsHost })
 const app = resolve(value('--out') ?? join(root, 'out'))
-if (!existsSync(join(app, 'main/index.js'))) throw new Error(`No built app in ${app}`)
+if (!existsSync(join(app, main, main === 'core' ? 'start.js' : 'index.js'))) throw new Error(`No built app in ${app}`)
 
 // A package that the main process needs but that isn't packed would stop the app at every start.
-for (const name of readdirSync(join(app, 'main'), { recursive: true }).filter((n) => /\.[cm]?js$/.test(n))) {
-  for (const [, from] of readFileSync(join(app, 'main', name), 'utf8').matchAll(/(?:^|[;\n}])\s*(?:import|export)\b[^;'"]*?["']([^."'][^"']*)["']|\b(?:import|require)\(\s*["']([^."'][^"']*)["']\s*\)/g).map((m) => [0, m[1] ?? m[2]])) {
+for (const name of readdirSync(join(app, main), { recursive: true }).filter((n) => /\.[cm]?js$/.test(n))) {
+  for (const [, from] of readFileSync(join(app, main, name), 'utf8').matchAll(/(?:^|[;\n}])\s*(?:import|export)\b[^;'"]*?["']([^."'][^"']*)["']|\b(?:import|require)\(\s*["']([^."'][^"']*)["']\s*\)/g).map((m) => [0, m[1] ?? m[2]])) {
     const wanted = from.split('/').slice(0, from.startsWith('@') ? 2 : 1).join('/')
     if (wanted === 'electron' || isBuiltin(from) || runtime.includes(wanted) || /^[A-Z]/.test(wanted)) continue
-    throw new Error(`main/${name} needs ${from}, which is not packed. Add it to "runtime", or bundle it in electron.vite.config.ts.`)
+    throw new Error(`${main}/${name} needs ${from}, which is not packed. Add it to "runtime", or bundle it in electron.vite.config.ts.`)
   }
 }
 
@@ -121,7 +123,7 @@ for (const [parent, names] of Object.entries(native)) {
 }
 
 // ---- the app itself
-cpSync(app, join(stage, 'out'), { recursive: true })
+cpSync(main === 'core' ? join(app, main) : app, join(stage, main === 'core' ? 'out/core' : 'out'), { recursive: true })
 cpSync(join(root, 'build'), join(stage, 'build'), { recursive: true })
 cpSync(join(root, 'electron-builder.yml'), join(stage, 'electron-builder.yml'))
 // The folder must exist, or electron-builder complains
@@ -140,6 +142,17 @@ writeFileSync(join(stage, 'package.json'), JSON.stringify({
   author: 'Sayreel contributors', homepage: 'https://github.com/ShishirShastry/sayreel', type: info.type, main: info.main, desktopName: 'sayreel.desktop',
   dependencies: Object.fromEntries(runtime.map((n) => [n, version(n)]))
 }, null, 2))
+
+if (flag('--stage')) {
+  const to = resolve(value('--stage'))
+  rmSync(to, { recursive: true, force: true })
+  mkdirSync(to, { recursive: true })
+  // Notes, types and debugging data are of no use to the app; licences stay.
+  const needless = (file) => /\.(map|pdb|lib|exp|ilk|tsbuildinfo|d\.[cm]?ts|md)$/i.test(file) && !/licen[cs]e|notice/i.test(basename(file))
+  for (const part of ['out', 'node_modules', 'package.json']) cpSync(join(stage, part), join(to, 'app', part), { recursive: true, filter: (file) => !needless(file) })
+  cpSync(bin, join(to, 'bin'), { recursive: true })
+  process.exit(0)
+}
 
 run(process.execPath, [
   join(root, 'node_modules/electron-builder/cli.js'), `--${os}`, ...(flag('--dir') || os === 'mac' ? ['dir'] : flag('--zip') ? ['zip'] : []), `--${arch}`,

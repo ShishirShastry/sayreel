@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key><string>Sayreel listens through your microphone while you dictate, record a meeting or record a video. The sound stays on this Mac.</string>
+  <key>NSCameraUsageDescription</key><string>Sayreel shows your camera in a screen video when you turn the camera on.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Sayreel records the sound of your Mac so that meeting notes include the other people. The sound stays on this Mac.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Sayreel records the screen or window you choose, only while you are recording.</string>
+</dict>
+</plist>

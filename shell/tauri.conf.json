@@ -1,8 +1,15 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sayreel",
+  "mainBinaryName": "Sayreel",
+  "version": "../package.json",
   "identifier": "app.sayreel.desktop",
   "build": { "frontendDist": "../out/renderer" },
   "app": { "windows": [], "macOSPrivateApi": true, "security": { "csp": null } },
-  "bundle": { "active": true, "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"], "license": "MIT", "category": "Productivity" }
+  "bundle": { "active": true, "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"], "license": "MIT", "category": "Productivity",
+    "resources": { "stage/node": "node", "stage/app": "app", "stage/bin": "bin" },
+    "macOS": { "entitlements": "../build/entitlements.mac.plist", "signingIdentity": "-", "minimumSystemVersion": "13.0" },
+    "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" }, "nsis": { "installMode": "currentUser" } },
+    "linux": { "deb": { "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav", "xdotool"] } }
+  }
 }
