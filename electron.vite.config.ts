@@ -8,6 +8,8 @@ export default defineConfig({
   main: {
     resolve: { alias: shared },
     build: {
+      // Goes into the built file. What stays outside must be in "runtime" in scripts/package.mjs.
+      externalizeDeps: { exclude: ['mediabunny'] },
       rollupOptions: {
         // Workers run in their own utility process so that heavy models never block the app.
         input: {

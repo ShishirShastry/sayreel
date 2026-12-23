@@ -6,6 +6,7 @@
 // go into resources/bin. Only the newest result for each system and processor stays in dist.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, statSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { isBuiltin } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +39,15 @@ const native = {
 if (!flag('--skip-build') && !flag('--out')) run('npx', ['electron-vite', 'build'], { cwd: root, shell: windowsHost })
 const app = resolve(value('--out') ?? join(root, 'out'))
 if (!existsSync(join(app, 'main/index.js'))) throw new Error(`No built app in ${app}`)
+
+// A package that the main process needs but that isn't packed would stop the app at every start.
+for (const name of readdirSync(join(app, 'main'), { recursive: true }).filter((n) => /\.[cm]?js$/.test(n))) {
+  for (const [, from] of readFileSync(join(app, 'main', name), 'utf8').matchAll(/(?:^|[;\n}])\s*(?:import|export)\b[^;'"]*?["']([^."'][^"']*)["']|\b(?:import|require)\(\s*["']([^."'][^"']*)["']\s*\)/g).map((m) => [0, m[1] ?? m[2]])) {
+    const wanted = from.split('/').slice(0, from.startsWith('@') ? 2 : 1).join('/')
+    if (wanted === 'electron' || isBuiltin(from) || runtime.includes(wanted) || /^[A-Z]/.test(wanted)) continue
+    throw new Error(`main/${name} needs ${from}, which is not packed. Add it to "runtime", or bundle it in electron.vite.config.ts.`)
+  }
+}
 
 const info = read(join(root, 'package.json'))
 const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
