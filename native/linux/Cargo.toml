@@ -1,0 +1,24 @@
+[package]
+name = "screen-capture"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+ashpd = "0.11"
+gstreamer = { version = "0.24", features = ["v1_20"] }
+gstreamer-app = { version = "0.24", features = ["v1_20"] }
+gstreamer-video = { version = "0.24", features = ["v1_20"] }
+jpeg-encoder = "0.6"
+memmap2 = "0.9"
+png = "0.17"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+x11rb = { version = "0.13", features = ["composite", "randr", "resource_manager", "shm"] }
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
