@@ -1,4 +1,5 @@
 import type { LlamaChatSession, LlamaContext, LlamaModel } from 'node-llama-cpp'
+import { grammarFor } from './grammar'
 import type { FromWorker, Task, ToWorker } from './protocol'
 
 /**
@@ -24,9 +25,10 @@ async function load(path: string): Promise<NonNullable<typeof loaded>> {
     const model = await llama.loadModel({ modelPath: path })
     try {
       const context = await model.createContext({ contextSize: { min: 2048, max: Math.min(CONTEXT, model.trainContextSize) } })
-      // Qwen thinks aloud before it answers unless told otherwise, which takes far too long here. Others bring their own format.
-      const qwen = model.fileInfo.metadata.general.architecture.startsWith('qwen')
-      const chatWrapper = qwen ? new kit.QwenChatWrapper({ variation: '3.5', thoughts: 'discourage' }) : 'auto'
+      // Qwen and Gemma think aloud before they answer unless told otherwise, which takes far too long here. Others bring their own format.
+      const kind = model.fileInfo.metadata.general.architecture
+      const chatWrapper = kind.startsWith('qwen') ? new kit.QwenChatWrapper({ variation: '3.5', thoughts: 'discourage' })
+        : kind.startsWith('gemma4') ? new kit.Gemma4ChatWrapper({ reasoning: false }) : 'auto'
       return { path, model, context, session: new kit.LlamaChatSession({ contextSequence: context.getSequence(), chatWrapper }) }
     } catch (error) {
       await model.dispose()
@@ -47,12 +49,13 @@ async function generate(path: string, task: Task, signal: AbortSignal): Promise<
   const input = model.tokenize(task.system).length + model.tokenize(task.user).length
   if (input + task.maxTokens + 100 > context.contextSize) return 'too-long'
   session.setChatHistory(task.system ? [{ type: 'system', text: task.system }] : [])
-  const grammar = task.schema ? await model.llama.createGrammarForJsonSchema(task.schema as never) : undefined
+  const rules = task.schema ? grammarFor(task.schema) : task.grammar
+  const grammar = rules ? await model.llama.createGrammar({ grammar: rules }) : undefined
   const { responseText, stopReason } = await session.promptWithMeta(task.user, {
     maxTokens: task.maxTokens, signal, temperature: 0.2, topP: 0.9, trimWhitespaceSuffix: true,
-    // Names and numbers come back in a translation; nothing may push them out.
-    ...(task.use === 'translate' ? { repeatPenalty: false as const } : {}),
-    ...(grammar ? { grammar: grammar as never } : {})
+    // The likeliest word each time. Names and numbers come back in a translation; nothing may push them out.
+    ...(task.use === 'translate' ? { temperature: 0, repeatPenalty: false as const } : {}),
+    ...(grammar ? { grammar } : {})
   })
   return { text: responseText, cut: stopReason === 'maxTokens' }
 }

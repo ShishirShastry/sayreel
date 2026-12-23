@@ -31,6 +31,19 @@ const hindi = [
   ['s1', 'ठीक है, लेकिन मुझे 25 हज़ार रुपये का बिल शुक्रवार तक चाहिए।'],
   ['me', 'मैं बिल नहीं भेज सकती, रवि उसे कल भेजेगा।']
 ]
+// What must be in the summary or its actions, in any wording
+const facts = {
+  'release on Monday the 18th': /monday[^.\n]*18|18[^.\n]*monday/i,
+  '62 percent did not find the settings': /62 ?(?:%|percent)/i,
+  'budget is 3,500 euros': /3,?500/,
+  'PDF export fails over 40 MB': /pdf[^\n]*40|40[^\n]*pdf/i,
+  'Lisbon is left open': /lisbon/i,
+  'PDF fix by Thursday': /pdf[^\n]*(?:thursday|14)/i,
+  'screens by Wednesday': /screens[^\n]*wednesday/i,
+  'release notes by Friday': /release notes[^\n]*friday/i
+}
+const wrong = { '5,300 as the budget': /(?<!not |instead of |rather than |than )(?:€ ?)?5,?300(?! was wrong)/i }
+const missing = []
 const meeting = (id, title, said) => {
   const segments = said.map(([speaker, text], i) => ({ id: `x${i}`, start: i * 7, end: i * 7 + 6, speaker, text }))
   return { id, title, createdAt: new Date().toISOString(), duration: said.length * 7, status: 'ready', speakers: { me: 'Anna', s1: 'Ben', s2: 'Priya' }, transcript: { segments }, actions: [], highlights: [], notes: '' }
@@ -54,8 +67,12 @@ try {
     const value = await fn().catch((e) => `ERROR ${e.message}`)
     result[name] = { seconds: (Date.now() - start) / 1000, value }
     console.log(`\n== ${name}, ${result[name].seconds.toFixed(1)} s\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}`)
+    return value
   }
-  await timed('summary', async () => { const m = await ask('meetings:summarize', 'quality-en'); return { source: m.summary.source, markdown: m.summary.markdown, actions: m.actions.map((a) => [a.owner, a.text, a.at]) } })
+  const summary = await timed('summary', async () => { const m = await ask('meetings:summarize', 'quality-en'); return { source: m.summary.source, markdown: m.summary.markdown, actions: m.actions.map((a) => [a.owner, a.text, a.at]) } })
+  const written = `${summary.markdown}\n${(summary.actions ?? []).map((a) => a.join(' ')).join('\n')}`
+  if (summary.source !== 'model') missing.push('a summary by the model')
+  missing.push(...Object.entries(facts).filter(([, w]) => !w.test(written)).map(([f]) => f), ...Object.entries(wrong).filter(([, w]) => w.test(written)).map(([f]) => `not ${f}`))
   await timed('question', () => ask('meetings:ask', 'When do we release, and why not on Friday?', 'quality-en'))
   await timed('question without an answer', () => ask('meetings:ask', 'Who writes to the customers in Lisbon?', 'quality-en'))
   const translate = (id, to) => async () => {
@@ -66,6 +83,7 @@ try {
   await timed('Hindi into en', translate('quality-hi', 'en'))
 } finally {
   writeFileSync(join(data, 'quality.json'), JSON.stringify(result, null, 2))
-  console.log(`\n${data}`)
+  console.log(`\n${missing.length ? `The summary lacks: ${missing.join('; ')}` : 'The summary has every planted fact.'}\n${data}`)
+  if (missing.length) process.exitCode = 1
   await app.close().catch(() => {})
 }

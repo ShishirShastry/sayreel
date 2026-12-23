@@ -65,7 +65,10 @@ function translated(m: Meeting, x: { id: string; text: string }): TranslatedLine
 }
 const shown = (m: Meeting, x: { id: string; text: string }, words: Words): string => {
   const line = words === 'original' ? undefined : translated(m, x)
-  return line ? `${words === 'both' ? `${x.text.trim()} / ` : ''}${marked(line)}` : x.text
+  if (!line) return x.text
+  if (words === 'both') return `${x.text.trim()} / ${marked(line)}`
+  // Whoever checks a doubtful line needs the words it came from.
+  return line.check && line.text !== x.text ? `${line.text} [check this line: ${x.text.trim()}]` : marked(line)
 }
 const marked = (line: TranslatedLine): string => `${line.text}${line.check ? ' [check this line]' : ''}`
 

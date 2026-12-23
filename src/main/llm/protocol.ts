@@ -5,6 +5,8 @@ export interface Task {
   user: string
   /** JSON schema; the answer is then JSON of that shape */
   schema?: object
+  /** A grammar (GBNF) for answers that are not JSON */
+  grammar?: string
   maxTokens: number
   /** Goes to the translation model when one is installed */
   use?: 'translate'
