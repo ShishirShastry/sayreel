@@ -1,8 +1,16 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { nativeTheme, Notification, session, shell } from 'electron'
+import type { Requests, RequestName } from '@shared/api'
 import { defaultSettings } from '@shared/defaults'
 import type { DeepPartial, Settings } from '@shared/types'
-import type { Context, Register } from '../context'
+import { version } from '../../../package.json'
+import type { Context } from '../context'
+import { isWayland } from '../lib/input'
+import { setLaunchAtLogin } from './login'
+import { setAppMenu } from './menu'
+import { allowed, getPermissions, requestPermission } from './permissions'
+import { createTray, type TrayState } from './tray'
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -39,8 +47,101 @@ export function createSettings(folder: string): Context['settings'] {
   }
 }
 
-export const register: Register = (ctx) => {
+/** Runs a request from the main process, as if a window had asked. */
+export type Call = <K extends RequestName>(channel: K, ...args: Parameters<Requests[K]>) => Promise<Awaited<ReturnType<Requests[K]>>>
+export interface ShellTools {
+  call: Call
+  /** Sees every message to the windows */
+  onEmit(fn: (event: string, payload: unknown) => void): void
+}
+
+/** Paper or its dark counterpart, shown before the page is drawn. */
+export const windowColor = (): string => (nativeTheme.shouldUseDarkColors ? '#191816' : '#f6f5f2')
+
+export function register(ctx: Context, { call, onEmit }: ShellTools): void {
   ctx.handle('settings:get', () => ctx.settings.get())
   ctx.handle('settings:set', (patch) => ctx.settings.set(patch))
-  ctx.settings.onChange((now) => ctx.emit('settings:changed', now))
+
+  // Pages, the system's own dialogs and title bars all follow this one switch.
+  nativeTheme.themeSource = ctx.settings.get().theme
+  nativeTheme.on('updated', () => ctx.getWindow('main')?.setBackgroundColor(windowColor()))
+  ctx.settings.onChange((now, before) => {
+    if (now.theme !== before.theme) nativeTheme.themeSource = now.theme
+    if (now.launchAtLogin !== before.launchAtLogin) setLaunchAtLogin(now.launchAtLogin)
+    ctx.emit('settings:changed', now)
+  })
+
+  ctx.handle('app:info', () => ({
+    version,
+    platform: process.platform as 'darwin' | 'win32' | 'linux',
+    wayland: isWayland(),
+    dataFolder: ctx.paths.data
+  }))
+  ctx.handle('app:openExternal', async (url) => {
+    if (URL.parse(url)?.protocol !== 'https:') throw new Error('Only https links can be opened')
+    await shell.openExternal(url)
+  })
+  ctx.handle('app:showInFolder', async (path) => {
+    if (!existsSync(path)) throw new Error('This file is no longer there')
+    if (resolve(path) === resolve(ctx.paths.data)) {
+      const problem = await shell.openPath(path)
+      if (problem) throw new Error(problem)
+    } else shell.showItemInFolder(path)
+  })
+  ctx.handle('app:navigate', (route) => ctx.showMain(route))
+  ctx.handle('permissions:get', getPermissions)
+  ctx.handle('permissions:request', requestPermission)
+
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) => answer(allowed.has(permission)))
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed.has(permission))
+
+  // Chromium would fetch word lists from the internet. macOS has its own spelling check.
+  if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerEnabled(false)
+
+  setAppMenu(ctx)
+
+  // ---------- Tray ----------
+  const state: TrayState = { meeting: null, recorder: 'idle', dictating: false }
+  const failed = (title: string) => (error: unknown): void => {
+    const body = error instanceof Error ? error.message : String(error)
+    console.error(`${title}:`, error)
+    if (Notification.isSupported()) new Notification({ title, body }).show()
+  }
+  const show = createTray(ctx, {
+    dictation: () => void call(state.dictating ? 'dictation:stop' : 'dictation:start').catch(failed('Dictation did not start')),
+    meeting: () => {
+      if (state.meeting) void call('meetings:stop').then((id) => (id ? ctx.showMain(`meetings/${id}`) : undefined)).catch(failed('The recording did not stop properly'))
+      else void call('meetings:start').then((id) => ctx.showMain(`meetings/${id}`)).catch(failed('The recording did not start'))
+    },
+    screen: () => {
+      if (state.recorder === 'idle') void ctx.showMain('recorder')
+      else void call('recorder:stop').catch(failed('The recording did not stop properly'))
+    }
+  })
+  onEmit((event, payload) => {
+    if (event === 'dictation:state') state.dictating = (payload as { phase: string }).phase === 'listening'
+    else if (event === 'recorder:state') {
+      const { phase } = payload as { phase: string }
+      state.recorder = phase === 'recording' || phase === 'paused' ? phase : 'idle'
+    } else if (event === 'meetings:changed') {
+      void call('meetings:active').then((active) => { state.meeting = active; show?.(state) }, () => {})
+      return
+    } else if (event !== 'settings:changed') return
+    show?.(state)
+  })
+}
+
+/** Said once: closing the window leaves the app running. */
+export function sayStillRunning(ctx: Context): void {
+  const told = join(ctx.paths.data, 'told-about-tray')
+  if (existsSync(told) || !Notification.isSupported()) return
+  const place = { darwin: 'the menu bar', win32: 'the icons beside the clock' }[process.platform as string]
+  const note = new Notification({
+    title: 'Kiroku is still running',
+    body: `Shortcuts and call detection keep working. ${place ? `Open or quit it from ${place}.` : 'Start it again to open the window. To quit, use the tray icon or press Ctrl+Q in the window.'}`,
+    silent: true
+  })
+  note.on('click', () => void ctx.showMain())
+  note.show()
+  writeFileSync(told, '')
 }

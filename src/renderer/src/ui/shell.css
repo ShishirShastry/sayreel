@@ -1,0 +1,21 @@
+.page, .popover, .licences pre { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.sidebar { background: var(--sunken); }
+.brand { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-4); font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.nav { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); font-weight: 500; text-align: left; }
+.nav:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.nav.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(30 25 15 / 10%); }
+.nav.active svg { color: var(--accent); }
+.running { margin-top: auto; display: grid; gap: var(--s-2); }
+.run { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 48px; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); text-align: left; font-weight: 550; font-size: 13px; line-height: 1.3; }
+.run > span:nth-child(2) { flex: 1; }
+.run small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+button.run:hover { border-color: var(--line-strong); }
+button.run { padding-right: var(--s-2); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; animation: dot 2s ease-in-out infinite; }
+.dot.still { animation: none; background: var(--ink-3); }
+@keyframes dot { 50% { opacity: 0.35; } }
+/* macOS draws its window buttons over the page: keep clear of them and let the empty strip move the window. */
+.drag { position: fixed; inset: 0 0 auto; height: 40px; }
+[data-platform='mac'] .drag, [data-platform='mac'] .brand { -webkit-app-region: drag; }
+[data-platform='mac'] .sidebar { padding-top: 0; }
+[data-platform='mac'] .brand { margin: 0 calc(var(--s-3) * -1); padding: 48px calc(var(--s-3) + var(--s-2)) var(--s-3); }

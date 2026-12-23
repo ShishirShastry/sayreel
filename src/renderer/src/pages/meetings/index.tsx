@@ -1,1 +1,7 @@
-export default function Page(_: { id?: string }) { return <h1>meetings</h1> }
+import './meetings.css'
+import { Detail } from './detail'
+import { Library } from './library'
+
+export default function Page({ id }: { id?: string }) {
+  return id ? <Detail key={id} id={decodeURIComponent(id)} /> : <Library />
+}

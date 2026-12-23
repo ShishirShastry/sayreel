@@ -32,6 +32,12 @@ export interface Requests {
   'dictation:copy': (id: string) => void
   /** Try polishing on a piece of text without speaking */
   'dictation:preview': (text: string, style: T.DictationStyle) => string
+  /** What works on this computer: shortcut taken, permission missing and so on */
+  'dictation:status': () => T.DictationStatus
+  /** Lets go of the shortcuts while the person presses a new one */
+  'dictation:pauseShortcuts': (paused: boolean) => void
+  /** The overlay asks once when it opens, so that it misses nothing */
+  'dictation:overlayReady': () => { state: T.DictationState; mic: Events['dictation:mic'] }
 
   // meetings
   'meetings:list': (query?: string) => T.MeetingListItem[]
@@ -46,6 +52,8 @@ export interface Requests {
   'meetings:audio': (source: 'mic' | 'system', pcm: Float32Array, t: number) => void
   'meetings:captureError': (source: 'mic' | 'system', message: string) => void
   'meetings:captureDone': () => void
+  /** 'window': the capture window listens now. 'system': it is about to ask for the computer's sound. */
+  'meetings:captureReady': (what: 'window' | 'system') => void
   /** Opens a file picker when no path is given */
   'meetings:import': (path?: string) => string | null
   /** The capture window decodes imported files: whole file, 16 kHz mono, in pieces */
@@ -71,6 +79,12 @@ export interface Requests {
   'recorder:chunk': (track: 'screen' | 'camera' | 'mic' | 'system', data: Uint8Array) => void
   'recorder:trackInfo': (track: 'screen' | 'camera' | 'mic' | 'system', info: { startedAt: number; width?: number; height?: number; mime: string }) => void
   'recorder:captureDone': (error?: string) => void
+  /** From the hidden capture window: 'window' = listening, 'streams' = everything is open and waits for 'resume' */
+  'recorder:captureReady': (step: 'window' | 'streams', info?: { cursorHidden: boolean; warning?: string }) => void
+  /** Throws the recording away and starts again with the same choices */
+  'recorder:restart': () => void
+  /** From the region picker */
+  'recorder:regionDone': (choice: { displayId: string; rect: T.Rect } | null) => void
 
   // video projects
   'projects:list': () => T.VideoProjectListItem[]
@@ -106,10 +120,10 @@ export interface Events {
   'meetings:level': { mic: number; system: number }
   'meetings:callDetected': { app: NonNullable<T.Meeting['app']> }
   /** To the hidden capture window */
-  'meetings:capture': { action: 'start' | 'stop' | 'pause' | 'resume'; micId: string | null }
+  'meetings:capture': { action: 'start' | 'stop' | 'pause' | 'resume'; micId: string | null; system?: boolean }
   'meetings:decode': { id: string; url: string }
   'recorder:state': T.RecorderState
-  'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions }
+  'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions; /** Date.now() of the moment it counts from */ at?: number; cursor?: 'never' | 'always' }
   'projects:changed': null
 }
 

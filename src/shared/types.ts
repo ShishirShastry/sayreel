@@ -127,6 +127,13 @@ export interface DictationState {
   text?: string
 }
 
+export interface DictationStatus {
+  /** ok = works; reason = plain sentence for the person */
+  shortcut: { ok: boolean; reason?: string }
+  hold: { ok: boolean; reason?: string }
+  paste: { ok: boolean; reason?: string }
+}
+
 // ---------- Screen videos ----------
 export interface Rect {
   x: number

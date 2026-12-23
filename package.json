@@ -11,7 +11,11 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icons": "electron --no-sandbox scripts/icons.mjs",
+    "licences": "node scripts/licences.mjs",
+    "package": "node scripts/package.mjs",
+    "e2e": "node tests/e2e/app.mjs"
   },
   "dependencies": {
     "mediabunny": "^1.66.8",

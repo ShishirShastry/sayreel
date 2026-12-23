@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- For 16 to 32 px: no frame, fewer and thicker lines. -->
+  <rect x="1.500" y="1.500" width="29" height="29" rx="7" fill="#c8371f"/>
+  <g fill="#fff7ef"><rect x="6.500" y="9" width="4" height="14" rx="2"/><circle cx="16" cy="16" r="3.500"/><rect x="21.500" y="9" width="4" height="14" rx="2"/></g>
+</svg>

@@ -1,0 +1,9 @@
+.region { position: fixed; inset: 0; overflow: hidden; cursor: crosshair; touch-action: none; }
+.region-empty { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(20 18 14 / 45%); }
+.region-hint { padding: var(--s-3) var(--s-5); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); text-align: center; pointer-events: none; }
+.region-hint p { color: var(--ink-2); }
+.region-box { position: absolute; cursor: move; outline: 2px solid var(--accent); box-shadow: 0 0 0 100vmax rgb(20 18 14 / 45%); /* Nearly clear, so that clicks land here and not on the desktop */ background: rgb(255 255 255 / 1%); }
+.region-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
+.region-handle { position: absolute; width: 14px; height: 14px; margin: -7px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
+.region-tools { position: absolute; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); cursor: default; white-space: nowrap; }
+.region-size { min-width: 92px; font-variant-numeric: tabular-nums; }

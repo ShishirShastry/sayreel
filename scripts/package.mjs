@@ -1,0 +1,130 @@
+// Makes the app for one system, from any system:
+//   node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir] [--skip-build] [--out <built app folder>]
+// npm only installs native parts for the computer it runs on, so this copies the plain packages, fetches the
+// right native ones with `npm pack`, and runs electron-builder in that folder. Each run uses a new folder.
+import { execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const args = process.argv.slice(2)
+const flag = (name) => args.includes(name)
+const value = (name) => (flag(name) ? args[args.indexOf(name) + 1] : undefined)
+const [os, givenArch] = args
+if (!['mac', 'win', 'linux'].includes(os)) {
+  console.error('Usage: node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir] [--skip-build] [--out folder]')
+  process.exit(1)
+}
+const arch = ['arm64', 'x64'].includes(givenArch) ? givenArch : os === 'mac' ? 'arm64' : 'x64'
+const windowsHost = process.platform === 'win32'
+const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const run = (command, params, options = {}) => execFileSync(command, params, { stdio: 'inherit', ...options })
+
+// Only what the main process loads at run time. Everything for the windows is already inside out/.
+const runtime = ['sherpa-onnx-node', 'node-llama-cpp', 'uiohook-napi']
+const nodeName = { mac: 'darwin', win: 'win32', linux: 'linux' }[os]
+const native = {
+  'sherpa-onnx-node': [`sherpa-onnx-${os === 'mac' ? 'darwin' : os}-${arch}`],
+  // Vulkan covers graphics cards of every make. CUDA is left out: several hundred MB for one make.
+  'node-llama-cpp': os === 'mac'
+    ? [`@node-llama-cpp/${arch === 'arm64' ? 'mac-arm64-metal' : 'mac-x64'}`]
+    : [`@node-llama-cpp/${os}-${arch}`, ...(arch === 'x64' ? [`@node-llama-cpp/${os}-x64-vulkan`] : [])]
+}
+
+if (!flag('--skip-build') && !flag('--out')) run('npx', ['electron-vite', 'build'], { cwd: root, shell: windowsHost })
+const app = resolve(value('--out') ?? join(root, 'out'))
+if (!existsSync(join(app, 'main/index.js'))) throw new Error(`No built app in ${app}`)
+
+const info = read(join(root, 'package.json'))
+const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
+const output = join(root, 'dist', `${os}-${arch}-${stamp}`)
+mkdirSync(output, { recursive: true })
+const stage = mkdtempSync(join(tmpdir(), `kiroku-${os}-${arch}-`))
+
+// Folders inside a package that never run
+const unused = {
+  'uiohook-napi': (path) => /^(libuiohook|src|build|binding\.gyp)(\/|$)/.test(path) || (/^prebuilds\/./.test(path) && path.split('/')[1] !== `${nodeName}-${arch}`),
+  'node-llama-cpp': (path) => /^(templates|bins|llama\/(gitRelease\.bundle|xpack|addon|patches|profiles|toolchains))(\/|$)/.test(path)
+}
+
+// ---- plain packages, with everything they need
+const seen = new Set()
+function copy(name, from, optional = false) {
+  let at = from
+  let folder
+  for (;;) {
+    folder = join(at, 'node_modules', name)
+    if (existsSync(join(folder, 'package.json'))) break
+    if (at === root || at === dirname(at)) {
+      if (optional) return
+      throw new Error(`${name} is not installed (needed by ${relative(root, from) || 'the app'})`)
+    }
+    at = dirname(at)
+  }
+  if (seen.has(folder)) return
+  seen.add(folder)
+  const pack = read(join(folder, 'package.json'))
+  if (pack.os || pack.cpu) return // native part for this computer; the right one is fetched below
+  cpSync(folder, join(stage, relative(root, folder)), {
+    recursive: true,
+    filter: (file) => {
+      const path = relative(folder, file).replaceAll('\\', '/')
+      return !path.split('/').includes('node_modules') && !unused[name]?.(path)
+    }
+  })
+  for (const dep of Object.keys(pack.dependencies ?? {})) if (!pack.optionalDependencies?.[dep]) copy(dep, folder)
+  for (const dep of Object.keys(pack.optionalDependencies ?? {})) copy(dep, folder, true)
+}
+for (const name of runtime) copy(name, root)
+
+// ---- native packages of the target system, kept in a cache between runs
+const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'kiroku-packages')
+mkdirSync(cache, { recursive: true })
+for (const [parent, names] of Object.entries(native)) {
+  const wanted = read(join(root, 'node_modules', parent, 'package.json')).optionalDependencies
+  for (const name of names) {
+    const version = wanted[name]
+    if (!version) throw new Error(`${parent} has no package ${name}`)
+    const kept = join(cache, `${name.replace(/[@/]/g, '_')}-${version}`)
+    if (!existsSync(kept)) {
+      const work = mkdtempSync(join(cache, 'fetch-'))
+      // npm checks the download against the registry's checksum
+      run('npm', ['pack', `${name}@${version}`, '--silent', '--pack-destination', work], { cwd: work, shell: windowsHost })
+      const file = readdirSync(work).find((f) => f.endsWith('.tgz'))
+      run('tar', ['-xzf', file], { cwd: work })
+      renameSync(join(work, 'package'), kept)
+    }
+    cpSync(kept, join(stage, 'node_modules', name), { recursive: true })
+  }
+}
+
+// ---- the app itself
+cpSync(app, join(stage, 'out'), { recursive: true })
+cpSync(join(root, 'build'), join(stage, 'build'), { recursive: true })
+cpSync(join(root, 'electron-builder.yml'), join(stage, 'electron-builder.yml'))
+const version = (name) => read(join(root, 'node_modules', name, 'package.json')).version
+writeFileSync(join(stage, 'package.json'), JSON.stringify({
+  name: info.name, productName: info.productName, version: info.version, description: info.description, license: info.license,
+  author: 'Kiroku contributors', homepage: 'https://example.org/kiroku', type: info.type, main: info.main, desktopName: 'kiroku.desktop',
+  dependencies: Object.fromEntries(runtime.map((n) => [n, version(n)]))
+}, null, 2))
+
+run(process.execPath, [
+  join(root, 'node_modules/electron-builder/cli.js'), `--${os}`, ...(flag('--dir') || os === 'mac' ? ['dir'] : []), `--${arch}`,
+  '--projectDir', stage, '--publish', 'never',
+  `-c.electronVersion=${version('electron')}`, `-c.directories.output=${output}`
+], { cwd: stage })
+
+if (os === 'mac') {
+  const folder = join(output, readdirSync(output).find((f) => /^mac/.test(f)))
+  const zip = join(output, `Kiroku-${info.version}-mac-${arch}-unsigned.zip`)
+  // Links inside the app must stay links, or signing fails.
+  if (process.platform === 'darwin') run('ditto', ['-c', '-k', '--keepParent', 'Kiroku.app', zip], { cwd: folder })
+  else run('zip', ['-qry', zip, 'Kiroku.app'], { cwd: folder })
+  cpSync(join(root, 'build/entitlements.mac.plist'), join(output, 'entitlements.mac.plist'))
+  cpSync(join(root, 'scripts/finish-mac.sh'), join(output, 'finish-mac.sh'))
+  console.log(`\nNow sign it on a Mac:\n  bash finish-mac.sh ${basename(zip)}`)
+}
+console.log(`\nDone: ${output}\nThe prepared folder ${stage} is no longer needed.`)

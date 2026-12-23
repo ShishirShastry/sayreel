@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
+import './ui/theme'
 import './ui/theme.css'
 
 // Each window is a file in ./windows with a default export; ?window=<name> chooses it.

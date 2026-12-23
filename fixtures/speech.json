@@ -1,0 +1,83 @@
+{
+  "meeting": [
+    {
+      "source": "mic",
+      "start": 0.5,
+      "end": 5.65,
+      "text": "Good morning Ben. Thanks for joining. Today I want to agree on the plan for the Harbor app release."
+    },
+    {
+      "source": "system",
+      "start": 6.1,
+      "end": 13.49,
+      "text": "Morning Anna. The new search is almost done. We fixed most of the bugs last week, but the export to PDF still fails for large files."
+    },
+    {
+      "source": "mic",
+      "start": 13.94,
+      "end": 15.09,
+      "text": "How long do you need for that?"
+    },
+    {
+      "source": "system",
+      "start": 15.54,
+      "end": 18.97,
+      "text": "About two days. I will fix the PDF export by Thursday."
+    },
+    {
+      "source": "mic",
+      "start": 19.42,
+      "end": 23.06,
+      "text": "Great. Then I will write the release notes and send them to the team by Friday."
+    },
+    {
+      "source": "system",
+      "start": 23.51,
+      "end": 28.72,
+      "text": "We also need to decide on the price. The survey showed that most customers would pay twelve dollars a month."
+    },
+    {
+      "source": "mic",
+      "start": 29.17,
+      "end": 33.15,
+      "text": "I agree. Let us go with twelve dollars a month, and keep the free plan as it is."
+    },
+    {
+      "source": "system",
+      "start": 33.6,
+      "end": 36.87,
+      "text": "Good, that is decided. Who is going to talk to the beta testers?"
+    },
+    {
+      "source": "mic",
+      "start": 37.32,
+      "end": 42.59,
+      "text": "Can you do that? Please email the beta testers before next Tuesday and ask them to try the new search."
+    },
+    {
+      "source": "system",
+      "start": 43.04,
+      "end": 48.34,
+      "text": "Yes, I will email the beta testers on Monday. One risk is the server. It was slow twice this month."
+    },
+    {
+      "source": "mic",
+      "start": 48.79,
+      "end": 53.61,
+      "text": "That worries me too. I will ask Maria to check the server load before the launch on March fourteenth."
+    },
+    {
+      "source": "system",
+      "start": 54.06,
+      "end": 58.69,
+      "text": "Perfect. So the launch date stays March fourteenth. Let us meet again next Wednesday at ten."
+    },
+    {
+      "source": "mic",
+      "start": 59.14,
+      "end": 61.72,
+      "text": "Sounds good. Thank you Ben. Talk to you on Wednesday."
+    }
+  ],
+  "dictation": "Hi Laura, um, thanks for the quick reply. Let us meet on Tuesday, no wait, on Wednesday at three in the afternoon. I will, um, bring the new designs and the budget."
+}

@@ -1,0 +1,144 @@
+// Starts the built app, opens every page in both themes and fails on any error in a window.
+//   npx electron-vite build && xvfb-run -a node tests/e2e/app.mjs [main.js or a packaged program] [folder for pictures]
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { _electron } from 'playwright-core'
+import electron from 'electron'
+
+const target = resolve(process.argv[2] ?? 'out/main/index.js')
+const pictures = resolve(process.argv[3] ?? '/tmp/shell')
+mkdirSync(pictures, { recursive: true })
+const data = process.env.KIROKU_DATA ?? mkdtempSync(join(tmpdir(), 'kiroku-e2e-'))
+const script = target.endsWith('.js')
+const flags = ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+// Settings of node that Electron refuses
+const { NODE_OPTIONS: _, ...env } = process.env
+
+const app = await _electron.launch({
+  executablePath: script ? electron : target, args: [...(script ? [target] : []), ...flags], env: { ...env, KIROKU_DATA: data }, timeout: 60_000,
+  // Otherwise every page is told that the system prefers light
+  colorScheme: null
+})
+const problems = []
+const listen = (page) => {
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(`${page.url().split('?')[1]}: ${m.text()}`) })
+  page.on('pageerror', (e) => problems.push(`${page.url().split('?')[1]}: ${e.message}`))
+}
+app.windows().forEach(listen)
+app.on('window', listen)
+app.process().stderr.on('data', (d) => { if (process.env.VERBOSE) process.stderr.write(d) })
+
+let failed = false
+const step = async (name, fn) => {
+  const before = problems.length
+  try {
+    await fn()
+  } catch (error) {
+    problems.push(`${name}: ${error.message}`)
+  }
+  const fresh = problems.slice(before)
+  if (fresh.length) failed = true
+  console.log(`${fresh.length ? 'FAIL' : 'ok  '} ${name}${fresh.map((p) => `\n       ${p}`).join('')}`)
+}
+
+try {
+  const find = async () => {
+    for (let i = 0; i < 300; i++) {
+      const page = app.windows().find((w) => w.url().includes('window=main'))
+      if (page) return page
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    throw new Error('The main window did not open')
+  }
+  const page = await find()
+  page.setDefaultTimeout(10_000)
+  const shot = (name) => page.screenshot({ path: join(pictures, `${name}.png`) })
+  const theme = async (t) => {
+    await page.evaluate((v) => window.kiroku.invoke('settings:set', { theme: v }), t)
+    // The page's security rules forbid waitForFunction.
+    for (let i = 0; (await page.evaluate(() => document.documentElement.dataset.theme)) !== t; i++) {
+      if (i > 50) throw new Error(`The theme did not become ${t}`)
+      await page.waitForTimeout(100)
+    }
+  }
+
+  await page.getByRole('heading', { name: /without sending/ }).waitFor()
+  await step('first steps', async () => {
+    await theme('light')
+    await page.getByRole('heading', { name: /without sending/ }).waitFor()
+    await shot('setup-1')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('heading', { name: 'Let Kiroku hear and see' }).waitFor()
+    await page.waitForTimeout(300)
+    await shot('setup-2')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('heading', { name: 'Download what does the work' }).waitFor()
+    await shot('setup-3')
+    await theme('dark')
+    await shot('setup-3-dark')
+    await page.locator('footer button').last().click()
+    await page.getByRole('heading', { name: 'What would you like to do?' }).waitFor()
+  })
+  for (const t of ['light', 'dark']) {
+    await theme(t)
+    for (const name of ['Home', 'Meetings', 'Dictation', 'Screen videos', 'Settings']) {
+      await step(`${name}, ${t}`, async () => {
+        await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+        await page.locator('.page > *').first().waitFor()
+        await page.waitForTimeout(700)
+        if (await page.getByText('This page stopped working').count()) throw new Error('The page crashed')
+        await shot(`${name.toLowerCase().replace(' ', '-')}-${t}`)
+      })
+    }
+    for (const name of ['Voice', 'Models', 'Meetings', 'Videos', 'About']) {
+      await step(`settings, ${name}, ${t}`, async () => {
+        await page.getByRole('group', { name: 'Part of the settings' }).getByRole('button', { name }).click()
+        await page.waitForTimeout(300)
+        await shot(`settings-${name.toLowerCase()}-${t}`)
+      })
+    }
+  }
+  await step('a kind of summary can be added', async () => {
+    await page.getByRole('group', { name: 'Part of the settings' }).getByRole('button', { name: 'Meetings' }).click()
+    await page.getByRole('button', { name: 'New kind' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('Customer call')
+    await page.getByLabel('What it should contain').fill('What the customer needs.')
+    await shot('dialog-dark')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await page.locator('.setting-title', { hasText: 'Customer call' }).waitFor()
+  })
+  await step('nothing is cut off at 900 px', async () => {
+    await theme('light')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=main')).setContentSize(900, 600))
+    for (const name of ['Home', 'Settings', 'Meetings', 'Dictation', 'Screen videos']) {
+      await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+      await page.waitForTimeout(400)
+      await shot(`${name.toLowerCase().replace(' ', '-')}-900`)
+      const wide = await page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollWidth - p.clientWidth })
+      if (wide > 1) throw new Error(`${name} is ${wide} px too wide`)
+    }
+  })
+  await step('closing the window keeps the app', async () => {
+    const hidden = await app.evaluate(async ({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=main'))
+      w.close()
+      await new Promise((r) => setTimeout(r, 300))
+      return !w.isDestroyed() && !w.isVisible()
+    })
+    if (!hidden) throw new Error('The window is gone or still shown')
+    await page.evaluate(() => window.kiroku.invoke('app:navigate', 'meetings'))
+    await page.locator('.nav.active', { hasText: 'Meetings' }).waitFor()
+  })
+  await step('only https links open', async () => {
+    const refused = await page.evaluate(() => window.kiroku.invoke('app:openExternal', 'file:///etc/passwd').then(() => false, () => true))
+    if (!refused) throw new Error('A file link was opened')
+  })
+} finally {
+  const program = app.process()
+  const done = app.close()
+  await Promise.race([done, new Promise((r) => setTimeout(r, 12_000))])
+  if (program.exitCode === null) program.kill('SIGKILL')
+}
+console.log(failed ? '\nFailed' : `\nAll good. Pictures: ${pictures}`)
+process.exit(failed ? 1 : 0)

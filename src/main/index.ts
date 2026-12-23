@@ -3,14 +3,16 @@ import { mkdir, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, protocol, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, protocol, screen, shell } from 'electron'
 import type { Context, WindowName } from './context'
 import { register as registerDictation } from './dictation'
 import { register as registerText } from './llm'
 import { register as registerMeetings } from './meetings'
 import { register as registerModels } from './models'
 import { register as registerRecorder } from './recorder'
-import { createSettings, register as registerShell } from './shell'
+import { createSettings, register as registerShell, sayStillRunning, windowColor, type Call } from './shell'
+import { startedHidden } from './shell/login'
+import { loadWindowState, minimum, rememberWindow } from './shell/window-state'
 import { register as registerSpeech } from './speech'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -18,6 +20,10 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kiroku-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ])
+
+// Only model downloads may use the network
+app.commandLine.appendSwitch('disable-component-update')
+app.commandLine.appendSwitch('disable-background-networking')
 
 // A separate folder for tests
 if (process.env.KIROKU_DATA) app.setPath('userData', resolve(process.env.KIROKU_DATA))
@@ -67,6 +73,11 @@ async function start(): Promise<void> {
 
   const windows = new Map<WindowName, BrowserWindow>()
   const quitters: (() => void | Promise<void>)[] = []
+  const requests = new Map<string, (...args: never[]) => unknown>()
+  const watchers: ((event: string, payload: unknown) => void)[] = []
+  let quitting = false
+  let lastCrash = 0
+  let mainReady: Promise<void> | undefined
   const pageUrl = process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(join(here, '../renderer/index.html')).href
   const isOurs = (url: string): boolean => url.split(/[?#]/)[0] === pageUrl || (!!process.env.ELECTRON_RENDERER_URL && url.startsWith(pageUrl))
 
@@ -75,6 +86,7 @@ async function start(): Promise<void> {
     settings: createSettings(paths.data),
     services: {} as Context['services'],
     handle: (channel, fn) => {
+      requests.set(channel, fn)
       ipcMain.handle(channel, (event, ...args) => {
         if (!event.senderFrame || !isOurs(event.senderFrame.url)) throw new Error('Not allowed')
         return fn(...(args as Parameters<typeof fn>))
@@ -83,6 +95,7 @@ async function start(): Promise<void> {
     emit: (event, payload, to) => {
       const targets = to ? [windows.get(to)] : [...windows.values()]
       for (const w of targets) if (w && !w.isDestroyed()) w.webContents.send(event, payload)
+      for (const fn of watchers) fn(event, payload)
     },
     getWindow: (name) => windows.get(name),
     openWindow: async (name, options = {}) => {
@@ -111,13 +124,42 @@ async function start(): Promise<void> {
       return window
     },
     showMain: async (route) => {
+      const file = join(data, 'window.json')
       const existed = windows.has('main')
-      const window = await ctx.openWindow('main', {
-        width: 1180, height: 780, minWidth: 900, minHeight: 600,
-        title: 'Kiroku', backgroundColor: '#f6f5f2',
-        titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-        autoHideMenuBar: true
-      })
+      if (!existed) {
+        const { maximized, ...bounds } = loadWindowState(file, screen.getAllDisplays().map((d) => d.workArea))
+        mainReady = ctx.openWindow('main', {
+          ...bounds, minWidth: minimum.width, minHeight: minimum.height, show: false,
+          title: 'Kiroku', backgroundColor: windowColor(),
+          titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+          autoHideMenuBar: true
+        }).then((window) => {
+          if (maximized) window.maximize()
+        })
+        const window = windows.get('main')!
+        rememberWindow(window, file)
+        window.on('close', (event) => {
+          if (quitting) return
+          event.preventDefault()
+          // Hiding a full screen window on macOS leaves a black screen behind.
+          if (window.isFullScreen()) {
+            window.once('leave-full-screen', () => window.hide())
+            window.setFullScreen(false)
+          } else window.hide()
+          sayStillRunning(ctx)
+        })
+        window.webContents.on('render-process-gone', (_, details) => {
+          if (quitting || details.reason === 'clean-exit') return
+          console.error('The main window stopped working:', details.reason)
+          window.destroy()
+          // Once is bad luck, twice in a row would go on for ever.
+          if (Date.now() - lastCrash > 30_000) void ctx.showMain()
+          lastCrash = Date.now()
+        })
+      }
+      await mainReady
+      const window = windows.get('main')
+      if (!window) return
       if (window.isMinimized()) window.restore()
       window.show()
       if (existed) window.focus()
@@ -127,26 +169,40 @@ async function start(): Promise<void> {
   }
 
   // Order matters: later features use the services of earlier ones.
-  await registerShell(ctx)
+  const call: Call = async (channel, ...args) => {
+    const fn = requests.get(channel)
+    if (!fn) throw new Error('This part of the app is not ready yet')
+    return fn(...(args as never[])) as never
+  }
+  await registerShell(ctx, { call, onEmit: (fn) => void watchers.push(fn) })
   await registerModels(ctx)
   await registerSpeech(ctx)
   await registerText(ctx)
-  await registerDictation(ctx)
-  await registerMeetings(ctx)
-  await registerRecorder(ctx)
-  await ctx.showMain()
+  // One part that can't start must not take the others down; its requests then say it isn't ready.
+  for (const [name, register] of [['Dictation', registerDictation], ['Meetings', registerMeetings], ['Recorder', registerRecorder]] as const) {
+    try {
+      await register(ctx)
+    } catch (error) {
+      console.error(`${name} could not start:`, error)
+    }
+  }
+  if (!startedHidden() || !ctx.settings.get().onboarded) await ctx.showMain()
 
   app.on('second-instance', () => void ctx.showMain())
   app.on('activate', () => void ctx.showMain())
   // The app stays in the tray for shortcuts and call detection.
   app.on('window-all-closed', () => {})
-  let quitting = false
+  let finished = false
   app.on('before-quit', (event) => {
-    if (quitting) return
+    if (finished) return
     event.preventDefault()
+    if (quitting) return
     quitting = true
     const done = Promise.allSettled(quitters.map(async (fn) => fn()))
-    void Promise.race([done, new Promise((r) => setTimeout(r, 8000))]).then(() => app.quit())
+    void Promise.race([done, new Promise((r) => setTimeout(r, 8000))]).then(() => {
+      finished = true
+      app.quit()
+    })
   })
 }
 

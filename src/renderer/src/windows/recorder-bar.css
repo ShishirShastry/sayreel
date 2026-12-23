@@ -1,0 +1,9 @@
+:root[data-window='recorder-bar'] body { padding: 4px; overflow: hidden; }
+.recbar { display: flex; align-items: center; gap: var(--s-1); height: 56px; margin: 0; padding: 0 var(--s-2) 0 var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--surface); -webkit-app-region: drag; }
+.recbar button { -webkit-app-region: no-drag; }
+.recbar-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
+.recbar-dot.paused { background: var(--ink-3); }
+.recbar-text { flex: 1; min-width: 0; padding: 0 var(--s-2); line-height: 1.3; }
+.recbar-text b { font-size: 16px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.recbar-text small { display: block; color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.recbar-count { font-size: 26px; font-weight: 650; width: 32px; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }

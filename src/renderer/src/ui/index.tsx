@@ -1,5 +1,20 @@
+/*
+ * Controls for every page. Import from '@/ui'.
+ *   Button, Field, Switch, Segmented, Slider, Progress, Empty, time(seconds)
+ *   Icon      <Icon name="trash" size={16} />            names are in ./icons.tsx
+ *   Popover   <Popover label="Filter" button="Filter">...</Popover>        children may be (close) => ...
+ *   Menu      <Menu label="More" items={[{ label: 'Delete', icon: 'trash', danger: true, onSelect }, '-']} />
+ *   Dialog    <Dialog open title onClose actions={<Button/>}>...</Dialog>
+ *   toast     toast('Copied', { kind: 'ok' }); invoke(...).catch(toastError); errorText(error)
+ *   confirm   if (await confirm({ title: 'Delete this?', text, action: 'Delete', danger: true })) ...
+ *   Row       <Row title="Play a sound" hint="..."><Switch/></Row>         one line of settings, inside a .card
+ * Toasts and confirm only show in the main window.
+ */
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import './ui.css'
+
+export { Icon, type IconName } from './icons'
+export { confirm, Dialog, errorText, Menu, type MenuItem, Overlays, Popover, toast, toastError } from './overlays'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'primary' | 'quiet' | 'danger'; icon?: boolean }
 export const Button = ({ kind, icon, className = '', ...rest }: ButtonProps) => (
@@ -33,7 +48,7 @@ export const Slider = ({ value, min = 0, max = 1, step = 0.01, onChange, label }
 )
 
 export const Progress = ({ value, label }: { value: number; label: string }) => (
-  <div className="progress" role="progressbar" aria-label={label} aria-valuenow={Math.round(value * 100)}><div style={{ width: `${value * 100}%` }} /></div>
+  <div className="progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}><div style={{ width: `${Math.min(1, Math.max(0, value)) * 100}%` }} /></div>
 )
 
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => (
@@ -46,3 +61,7 @@ export const time = (seconds: number): string => {
   const tail = String(s % 60).padStart(2, '0')
   return h ? `${h}:${String(m).padStart(2, '0')}:${tail}` : `${m}:${tail}`
 }
+
+export const Row = ({ title, hint, children }: { title: ReactNode; hint?: ReactNode; children?: ReactNode }) => (
+  <div className="setting"><div><div className="setting-title">{title}</div>{hint && <div className="hint">{hint}</div>}</div><div className="setting-control">{children}</div></div>
+)
