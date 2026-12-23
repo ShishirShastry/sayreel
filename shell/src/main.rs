@@ -144,6 +144,35 @@ fn start_node(app: &AppHandle) -> std::io::Result<std::process::Child> {
     command.spawn()
 }
 
+/// The Dock, logging out and other programs ask macOS to end the app. The logic ends it instead, once recordings are safe.
+#[cfg(target_os = "macos")]
+fn ask_before_quitting(shell: Arc<Shell>) {
+    use objc2::runtime::{AnyObject, Imp, Sel};
+    static SHELL: std::sync::OnceLock<Arc<Shell>> = std::sync::OnceLock::new();
+    extern "C-unwind" fn asked(_: *mut AnyObject, _: Sel, _: *mut AnyObject) -> usize {
+        match SHELL.get() {
+            Some(shell) if !shell.ending.load(Ordering::SeqCst) => {
+                shell.tell("quit", json!({}));
+                0 // NSTerminateCancel
+            }
+            _ => 1, // NSTerminateNow
+        }
+    }
+    _ = SHELL.set(shell);
+    let Some(main) = objc2::MainThreadMarker::new() else { return };
+    let app = objc2_app_kit::NSApplication::sharedApplication(main);
+    let Some(delegate) = app.delegate() else { return };
+    unsafe {
+        let object = &*(objc2::rc::Retained::as_ptr(&delegate) as *const AnyObject);
+        let answer: extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize = asked;
+        let answer = std::mem::transmute::<_, Imp>(answer);
+        _ = objc2::ffi::class_addMethod(object.class() as *const _ as *mut _, objc2::sel!(applicationShouldTerminate:), answer, c"Q@:@".as_ptr());
+    }
+    // It looks at what its delegate can do only when it gets one.
+    app.setDelegate(None);
+    app.setDelegate(Some(&delegate));
+}
+
 fn main() {
     if std::env::var_os("ELECTRON_RUN_AS_NODE").is_some() {
         as_node();
@@ -199,6 +228,8 @@ fn main() {
         RunEvent::ExitRequested { api, .. } if !app.state::<Arc<Shell>>().ending.load(Ordering::SeqCst) => {
             api.prevent_exit(); // The app stays in the tray. Only its logic ends it.
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Ready => ask_before_quitting(app.state::<Arc<Shell>>().inner().clone()),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => app.state::<Arc<Shell>>().tell("activate", json!({})),
         _ => {}

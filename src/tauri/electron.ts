@@ -670,6 +670,7 @@ listen(({ head, body }) => {
       notes.get(h.id as number)?.emit(h.event)
       if (h.event === 'close') notes.delete(h.id as number)
       return
+    case 'quit': return app.quit()
     case 'second-instance':
     case 'activate': return void app.emit(h.name)
   }
