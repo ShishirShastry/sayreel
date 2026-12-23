@@ -253,8 +253,8 @@ export class BrowserWindow extends EventEmitter {
   setBounds(b: Partial<Rectangle>): void { this.state = { ...this.state, bounds: { ...this.state.bounds, ...b } }; this.act('place', this.state.bounds) }
   setContentSize(width: number, height: number): void { this.setBounds({ width, height }) }
   setPosition(x: number, y: number): void { this.state = { ...this.state, bounds: { ...this.state.bounds, x, y } }; this.act('place', { x, y }) }
-  setAlwaysOnTop(on: boolean): void { this.act('top', { on }) }
-  setVisibleOnAllWorkspaces(on: boolean): void { this.act('everywhere', { on }) }
+  setAlwaysOnTop(on: boolean, level?: string): void { this.act('top', { on, level }) }
+  setVisibleOnAllWorkspaces(on: boolean, options?: { visibleOnFullScreen?: boolean }): void { this.act('everywhere', { on, full: options?.visibleOnFullScreen }) }
   setContentProtection(on: boolean): void { this.act('protect', { on }) }
   setBackgroundColor(color: string): void { this.act('color', { color }) }
   /** Our capture program leaves out our own windows by itself. */

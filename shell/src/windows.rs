@@ -257,8 +257,23 @@ pub fn act(app: &AppHandle, op: &str, a: &Value) -> Result<Value, String> {
         "restore" => w.unminimize(),
         "maximize" => w.maximize(),
         "fullscreen" => w.set_fullscreen(on),
-        "top" => w.set_always_on_top(on),
-        "everywhere" => w.set_visible_on_all_workspaces(on),
+        "top" => w.set_always_on_top(on).and_then(|_| {
+            // Above the Dock and the menu bar
+            #[cfg(target_os = "macos")]
+            if on && a["level"] == "screen-saver" {
+                let ns = w.ns_window()? as *const objc2_app_kit::NSWindow;
+                unsafe { (*ns).setLevel(objc2_app_kit::NSScreenSaverWindowLevel) };
+            }
+            Ok(())
+        }),
+        "everywhere" => w.set_visible_on_all_workspaces(on).and_then(|_| {
+            #[cfg(target_os = "macos")]
+            if on && a["full"] == true {
+                let ns = unsafe { &*(w.ns_window()? as *const objc2_app_kit::NSWindow) };
+                ns.setCollectionBehavior(ns.collectionBehavior() | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary);
+            }
+            Ok(())
+        }),
         "protect" => w.set_content_protected(on),
         "raise" => {
             #[cfg(target_os = "linux")]
