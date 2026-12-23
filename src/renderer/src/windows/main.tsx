@@ -43,7 +43,7 @@ export default function Main() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Parts of the app">
-        <div className="brand"><Mark size={22} /><span>Kiroku</span></div>
+        <div className="brand"><Mark size={22} /><span>Sayreel</span></div>
         {places.map(([p, label, icon]) => (
           <button type="button" key={p} className={here === p ? 'nav active' : 'nav'} aria-current={here === p ? 'page' : undefined} onClick={() => go(p)}><Icon name={icon} />{label}</button>
         ))}

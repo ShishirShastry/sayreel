@@ -20,7 +20,7 @@ describe('settings', () => {
     expect(({} as { bad?: boolean }).bad).toBeUndefined()
   })
   it('are stored, read back, and survive a damaged file', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'kiroku-test-'))
+    const folder = mkdtempSync(join(tmpdir(), 'sayreel-test-'))
     createSettings(folder).set({ theme: 'dark', recorder: { countdown: 5 } })
     const again = createSettings(folder).get()
     expect([again.theme, again.recorder.countdown, again.recorder.fps]).toEqual(['dark', 5, 60])

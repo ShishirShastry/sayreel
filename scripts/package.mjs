@@ -42,7 +42,7 @@ const info = read(join(root, 'package.json'))
 const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
 const output = join(root, 'dist', `${os}-${arch}-${stamp}`)
 mkdirSync(output, { recursive: true })
-const stage = mkdtempSync(join(tmpdir(), `kiroku-${os}-${arch}-`))
+const stage = mkdtempSync(join(tmpdir(), `sayreel-${os}-${arch}-`))
 let finished = false
 // Tells other runs that this folder is in use
 const building = join(output, '.building')
@@ -89,7 +89,7 @@ function copy(name, from, optional = false) {
 for (const name of runtime) copy(name, root)
 
 // ---- native packages of the target system, kept in a cache between runs
-const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'kiroku-packages')
+const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'sayreel-packages')
 mkdirSync(cache, { recursive: true })
 for (const [parent, names] of Object.entries(native)) {
   const wanted = read(join(root, 'node_modules', parent, 'package.json')).optionalDependencies
@@ -126,7 +126,7 @@ if (existsSync(helpers)) {
 const version = (name) => read(join(root, 'node_modules', name, 'package.json')).version
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: info.name, productName: info.productName, version: info.version, description: info.description, license: info.license,
-  author: 'Kiroku contributors', homepage: 'https://example.org/kiroku', type: info.type, main: info.main, desktopName: 'kiroku.desktop',
+  author: 'Sayreel contributors', homepage: 'https://example.org/sayreel', type: info.type, main: info.main, desktopName: 'sayreel.desktop',
   dependencies: Object.fromEntries(runtime.map((n) => [n, version(n)]))
 }, null, 2))
 
@@ -138,10 +138,10 @@ run(process.execPath, [
 
 if (os === 'mac') {
   const folder = join(output, readdirSync(output).find((f) => /^mac/.test(f)))
-  const zip = join(output, `Kiroku-${info.version}-mac-${arch}-unsigned.zip`)
+  const zip = join(output, `Sayreel-${info.version}-mac-${arch}-unsigned.zip`)
   // Links inside the app must stay links, or signing fails.
-  if (process.platform === 'darwin') run('ditto', ['-c', '-k', '--keepParent', 'Kiroku.app', zip], { cwd: folder })
-  else run('zip', ['-qry', zip, 'Kiroku.app'], { cwd: folder })
+  if (process.platform === 'darwin') run('ditto', ['-c', '-k', '--keepParent', 'Sayreel.app', zip], { cwd: folder })
+  else run('zip', ['-qry', zip, 'Sayreel.app'], { cwd: folder })
   cpSync(join(root, 'build/entitlements.mac.plist'), join(output, 'entitlements.mac.plist'))
   cpSync(join(root, 'scripts/finish-mac.sh'), join(output, 'finish-mac.sh'))
   console.log(`\nNow sign it on a Mac:\n  bash finish-mac.sh ${basename(zip)}`)

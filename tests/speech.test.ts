@@ -32,7 +32,7 @@ test('sentences: abbreviations and numbers do not end one, long pauses do', () =
 test('dictionary: puts names right', () => {
   const fix = (t: string, d: string[]): string => fixText(t, d, { fuzzy: true })
   expect(fix('we push to git hub, then deploy', ['GitHub'])).toBe('we push to GitHub, then deploy')
-  expect(fix('open kiroku.', ['Kiroku'])).toBe('open Kiroku.')
+  expect(fix('open sayreel.', ['Sayreel'])).toBe('open Sayreel.')
   expect(fix('ask Maryia about it', ['Mariya'])).toBe('ask Mariya about it')
   expect(fix("that is Kubernetis's job", ['Kubernetes'])).toBe("that is Kubernetes's job")
   expect(fix('we use Cooper Netties, mostly', ['Kubernetes'])).toBe('we use Kubernetes, mostly')

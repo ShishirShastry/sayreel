@@ -46,8 +46,8 @@ export default function Setup() {
         )}
         {step === 1 && (
           <section key="1">
-            <h1>Let Kiroku hear and see</h1>
-            <p className="lead">Your system asks before an app may do this. Kiroku only listens or records after you start it.</p>
+            <h1>Let Sayreel hear and see</h1>
+            <p className="lead">Your system asks before an app may do this. Sayreel only listens or records after you start it.</p>
             <div className="card"><PermissionList names={['microphone', 'screen', 'accessibility']} /></div>
             {info?.platform === 'darwin' && <p className="hint">The camera is asked for later, if you ever turn it on in a video.</p>}
           </section>
@@ -68,7 +68,7 @@ export default function Setup() {
           {step > 0 ? <Button kind="quiet" onClick={() => setStep(step - 1)}>Back</Button> : <Button kind="quiet" onClick={finish}>Skip for now</Button>}
           {step < 2
             ? <Button kind="primary" onClick={() => setStep(step + 1)}>Continue</Button>
-            : <Button kind={speech?.state === 'ready' || busy ? 'primary' : undefined} onClick={finish}>{busy ? 'Continue while it downloads' : speech?.state === 'ready' ? 'Start using Kiroku' : 'Do this later'}</Button>}
+            : <Button kind={speech?.state === 'ready' || busy ? 'primary' : undefined} onClick={finish}>{busy ? 'Continue while it downloads' : speech?.state === 'ready' ? 'Start using Sayreel' : 'Do this later'}</Button>}
         </footer>
       </div>
     </main>

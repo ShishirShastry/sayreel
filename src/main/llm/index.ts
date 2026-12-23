@@ -15,7 +15,7 @@ function startWorker(): ReturnType<typeof utilityProcess.fork> {
 
 export const register: Register = (ctx) => {
   // A text model of one's own, for tests
-  const own = process.env.KIROKU_TEXT_MODEL
+  const own = process.env.SAYREEL_TEXT_MODEL
   const client = new LlmClient(startWorker, () => own ?? models.pick(ctx.settings.get().textModel))
   const models: TextModels = new TextModels(join(ctx.paths.models, 'text'), () => client.stop('The text model was removed.'))
   addModels(models)

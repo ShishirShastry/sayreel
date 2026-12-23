@@ -1,6 +1,6 @@
 {
-  "name": "kiroku",
-  "productName": "Kiroku",
+  "name": "sayreel",
+  "productName": "Sayreel",
   "version": "0.1.0",
   "private": true,
   "description": "Meeting notes, dictation and screen videos, free and on your own computer.",
@@ -12,6 +12,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "verify": "npm run typecheck && npm test && npm run build",
     "icons": "electron --no-sandbox scripts/icons.mjs",
     "licences": "node scripts/licences.mjs",
     "package": "node scripts/package.mjs",

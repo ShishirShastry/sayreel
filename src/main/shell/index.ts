@@ -153,7 +153,7 @@ export function sayStillRunning(ctx: Context): void {
   if (existsSync(told) || !Notification.isSupported()) return
   const place = { darwin: 'the menu bar', win32: 'the icons beside the clock' }[process.platform as string]
   const note = new Notification({
-    title: 'Kiroku is still running',
+    title: 'Sayreel is still running',
     body: `Shortcuts and call detection keep working. ${place ? `Open or quit it from ${place}.` : 'Start it again to open the window. To quit, use the tray icon or press Ctrl+Q in the window.'}`,
     silent: true
   })

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Signs the Mac app for use without a paid certificate, checks it and makes a .dmg and a .zip. Run on a Mac:
-#   bash finish-mac.sh <Kiroku.app or the unsigned .zip> [new output folder]
+#   bash finish-mac.sh <Sayreel.app or the unsigned .zip> [new output folder]
 # Keep entitlements.mac.plist beside this script. Everything goes into a new folder; nothing of yours is changed.
 # IDENTITY="My certificate" signs with a certificate from the keychain. With the default (ad hoc), macOS sees
 # every new version as a new app and asks for the microphone and screen permissions again.
@@ -10,7 +10,7 @@ step="start"
 fail() { echo "" >&2; echo "ERROR: $*" >&2; trap - ERR; exit 1; }
 trap 'fail "This step failed: $step (line $LINENO). The message above says why."' ERR
 
-[ $# -ge 1 ] || fail "Usage: bash finish-mac.sh <Kiroku.app or .zip> [new output folder]"
+[ $# -ge 1 ] || fail "Usage: bash finish-mac.sh <Sayreel.app or .zip> [new output folder]"
 [ "$(uname -s)" = Darwin ] || fail "Signing works only on a Mac."
 for tool in codesign ditto hdiutil xattr lipo file; do
   command -v "$tool" >/dev/null || fail "$tool is missing. Install Apple's command line tools with: xcode-select --install"

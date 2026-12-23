@@ -153,7 +153,7 @@ export const register: Register = (ctx: Context) => {
   async function openHelper(s: Session): Promise<HelperRun | null> {
     const command = findHelper({
       platform: process.platform, packaged: app.isPackaged, resources: process.resourcesPath, node: process.execPath,
-      roots: [app.getAppPath(), join(app.getAppPath(), '..', '..')], override: process.env.KIROKU_CAPTURE_HELPER
+      roots: [app.getAppPath(), join(app.getAppPath(), '..', '..')], override: process.env.SAYREEL_CAPTURE_HELPER
     })
     if (!command || isWayland()) return null
     // Without a known place the pointer can't be drawn later. The first place of a window takes a moment.

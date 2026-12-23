@@ -1,5 +1,5 @@
 // Makes the spoken test files next to this script, with a voice from Piper. Needs a models folder:
-//   KIROKU_MODELS=/path/to/models node fixtures/make-speech.mjs
+//   SAYREEL_MODELS=/path/to/models node fixtures/make-speech.mjs
 // The people, the product and the meeting are invented.
 import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
-const models = process.env.KIROKU_MODELS ?? '/home/user/models'
+const models = process.env.SAYREEL_MODELS ?? '/home/user/models'
 
 const sherpa = require('sherpa-onnx-node')
 const voice = join(models, 'vits-piper-en_US-libritts_r-medium')

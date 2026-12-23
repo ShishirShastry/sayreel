@@ -135,6 +135,6 @@ export interface Events {
 export type RequestName = keyof Requests
 export type EventName = keyof Events
 
-/** Address of a stored file, playable in a window: kiroku-media://meetings/<id>/<file> or kiroku-media://projects/<id>/<file> */
+/** Address of a stored file, playable in a window: sayreel-media://meetings/<id>/<file> or sayreel-media://projects/<id>/<file> */
 export const mediaUrl = (area: 'meetings' | 'projects', id: string, file: string): string =>
-  `kiroku-media://${area}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`
+  `sayreel-media://${area}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`

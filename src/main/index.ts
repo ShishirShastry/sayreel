@@ -20,11 +20,11 @@ import { register as registerSpeech } from './speech'
 const here = fileURLToPath(new URL('.', import.meta.url))
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'kiroku-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
+  { scheme: 'sayreel-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ])
 
 // A separate folder for tests
-if (process.env.KIROKU_DATA) app.setPath('userData', resolve(process.env.KIROKU_DATA))
+if (process.env.SAYREEL_DATA) app.setPath('userData', resolve(process.env.SAYREEL_DATA))
 offline()
 
 const types: Record<string, string> = {
@@ -33,7 +33,7 @@ const types: Record<string, string> = {
 }
 
 function serveMedia(paths: Context['paths']): void {
-  protocol.handle('kiroku-media', async (request) => {
+  protocol.handle('sayreel-media', async (request) => {
     const url = new URL(request.url)
     const root = url.hostname === 'meetings' ? paths.meetings : url.hostname === 'projects' ? paths.projects : null
     if (!root) return new Response(null, { status: 404 })
@@ -133,7 +133,7 @@ async function start(): Promise<void> {
         const { maximized, ...bounds } = loadWindowState(file, screen.getAllDisplays().map((d) => d.workArea))
         mainReady = ctx.openWindow('main', {
           ...bounds, minWidth: minimum.width, minHeight: minimum.height, show: false,
-          title: 'Kiroku', backgroundColor: windowColor(),
+          title: 'Sayreel', backgroundColor: windowColor(),
           titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
           autoHideMenuBar: true
         }).then((window) => {
@@ -211,6 +211,6 @@ async function start(): Promise<void> {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else void app.whenReady().then(start).catch((error) => {
-  console.error('Kiroku could not start:', error)
+  console.error('Sayreel could not start:', error)
   app.exit(1)
 })

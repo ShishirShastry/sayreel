@@ -34,20 +34,20 @@ export function PermissionList({ names }: { names: PermissionName[] }) {
             : <Button onClick={() => ask(name)}>{state[name] === 'denied' || asked.includes(name) ? 'Open system settings' : 'Allow'}</Button>}
         </Row>
       ))}
-      {restart && <p className="note"><Icon name="info" size={16} />Turned it on? Quit Kiroku and open it again: macOS applies this one only at the start.</p>}
+      {restart && <p className="note"><Icon name="info" size={16} />Turned it on? Quit Sayreel and open it again: macOS applies this one only at the start.</p>}
       {help.length > 0 && (
         <details className="permission-help">
           <summary>Turned on already, but still not allowed?</summary>
-          <p>macOS sees each new version of Kiroku as a new app, so an old permission stops working even though its switch is on. Give it again once:</p>
+          <p>macOS sees each new version of Sayreel as a new app, so an old permission stops working even though its switch is on. Give it again once:</p>
           <ul>
             {help.filter((n) => n === 'screen' || n === 'accessibility').map((n) => (
-              <li key={n}><strong>{permissionTexts[n].title}:</strong> in System Settings, under Privacy &amp; Security, open {n === 'screen' ? 'Screen & System Audio Recording' : 'Accessibility'}. Select Kiroku, press − to remove it, then press + and choose Kiroku in Applications.</li>
+              <li key={n}><strong>{permissionTexts[n].title}:</strong> in System Settings, under Privacy &amp; Security, open {n === 'screen' ? 'Screen & System Audio Recording' : 'Accessibility'}. Select Sayreel, press − to remove it, then press + and choose Sayreel in Applications.</li>
             ))}
             {help.filter((n) => n === 'microphone' || n === 'camera').map((n) => (
-              <li key={n}><strong>{permissionTexts[n].title}:</strong> switch Kiroku off and on again under Privacy &amp; Security. If that doesn’t help, paste this into Terminal and macOS asks again: <code className="selectable">tccutil reset {n === 'camera' ? 'Camera' : 'Microphone'} app.kiroku.desktop</code></li>
+              <li key={n}><strong>{permissionTexts[n].title}:</strong> switch Sayreel off and on again under Privacy &amp; Security. If that doesn’t help, paste this into Terminal and macOS asks again: <code className="selectable">tccutil reset {n === 'camera' ? 'Camera' : 'Microphone'} app.sayreel.desktop</code></li>
             ))}
           </ul>
-          <p>Then quit Kiroku and open it again.</p>
+          <p>Then quit Sayreel and open it again.</p>
         </details>
       )}
     </>

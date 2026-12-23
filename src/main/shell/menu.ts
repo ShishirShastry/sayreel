@@ -10,7 +10,7 @@ export function setAppMenu(ctx: Context): void {
     ...(mac ? [{
       label: app.name,
       submenu: [
-        { label: 'About Kiroku', click: go('settings/about') }, { type: 'separator' }, settings, { type: 'separator' },
+        { label: 'About Sayreel', click: go('settings/about') }, { type: 'separator' }, settings, { type: 'separator' },
         { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
       ]
     } satisfies MenuItemConstructorOptions] : []),

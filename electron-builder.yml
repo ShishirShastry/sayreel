@@ -1,8 +1,8 @@
 # Used by scripts/package.mjs, which prepares a folder that holds only what one system needs.
-appId: app.kiroku.desktop
-productName: Kiroku
-copyright: Copyright © 2026 the Kiroku contributors
-artifactName: Kiroku-${version}-${os}-${arch}.${ext}
+appId: app.sayreel.desktop
+productName: Sayreel
+copyright: Copyright © 2026 the Sayreel contributors
+artifactName: Sayreel-${version}-${os}-${arch}.${ext}
 npmRebuild: false
 # There is no update server
 publish: null
@@ -37,10 +37,10 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: Kiroku listens through your microphone while you dictate, record a meeting or record a video. The sound stays on this Mac.
-    NSCameraUsageDescription: Kiroku shows your camera in a screen video when you turn the camera on.
-    NSAudioCaptureUsageDescription: Kiroku records the sound of your Mac so that meeting notes include the other people. The sound stays on this Mac.
-    NSScreenCaptureUsageDescription: Kiroku records the screen or window you choose, only while you are recording.
+    NSMicrophoneUsageDescription: Sayreel listens through your microphone while you dictate, record a meeting or record a video. The sound stays on this Mac.
+    NSCameraUsageDescription: Sayreel shows your camera in a screen video when you turn the camera on.
+    NSAudioCaptureUsageDescription: Sayreel records the sound of your Mac so that meeting notes include the other people. The sound stays on this Mac.
+    NSScreenCaptureUsageDescription: Sayreel records the screen or window you choose, only while you are recording.
 win:
   icon: build/icon.ico
   target: [nsis, zip]
@@ -51,12 +51,12 @@ nsis:
   oneClick: true
   perMachine: false
   deleteAppDataOnUninstall: false
-  artifactName: Kiroku-${version}-win-${arch}-setup.${ext}
+  artifactName: Sayreel-${version}-win-${arch}-setup.${ext}
 linux:
   icon: build/icons
   category: Office
-  executableName: kiroku
+  executableName: sayreel
   syncDesktopName: true
   synopsis: Meeting notes, dictation and screen videos on your own computer
-  maintainer: Kiroku contributors <noreply@example.org>
+  maintainer: Sayreel contributors <49205755+ShishirShastry@users.noreply.github.com>
   target: [AppImage, deb]

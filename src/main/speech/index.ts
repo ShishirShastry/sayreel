@@ -8,7 +8,7 @@ import { startWorker } from './process'
 
 export const register: Register = (ctx) => {
   // A ready-made folder of models, for tests
-  const root = process.env.KIROKU_MODELS ? resolve(process.env.KIROKU_MODELS) : join(ctx.paths.models, 'speech')
+  const root = process.env.SAYREEL_MODELS ? resolve(process.env.SAYREEL_MODELS) : join(ctx.paths.models, 'speech')
   const client = new SpeechClient(
     () => startWorker('recognize'),
     (language) => models.pick(ctx.settings.get().speechModel, language ?? ctx.settings.get().language)

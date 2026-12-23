@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const name = /^[a-z]+:[A-Za-z]+$/
 
-contextBridge.exposeInMainWorld('kiroku', {
+contextBridge.exposeInMainWorld('sayreel', {
   invoke: (channel: string, ...args: unknown[]) => {
     if (!name.test(channel)) throw new Error(`Bad channel: ${channel}`)
     return ipcRenderer.invoke(channel, ...args)

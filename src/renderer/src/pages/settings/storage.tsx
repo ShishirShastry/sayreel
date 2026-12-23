@@ -33,7 +33,7 @@ export function StorageRow({ area, simple }: { area: StorageName; simple?: boole
       {s.next && (
         <div className="move" role="status">
           <Icon name="info" />
-          <div><strong>{s.used > 1e6 ? 'Moves when Kiroku restarts' : 'Used once Kiroku restarts'}</strong><p className="hint path">{s.next}{s.nextFree !== null && `, ${bytes(s.nextFree)} free`}</p></div>
+          <div><strong>{s.used > 1e6 ? 'Moves when Sayreel restarts' : 'Used once Sayreel restarts'}</strong><p className="hint path">{s.next}{s.nextFree !== null && `, ${bytes(s.nextFree)} free`}</p></div>
           <Button kind="quiet" onClick={() => void set('keep')}>Undo</Button>
           <Button kind="primary" onClick={() => void invoke('app:restart').catch(toastError)}>Restart now</Button>
         </div>

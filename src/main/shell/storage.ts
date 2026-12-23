@@ -11,7 +11,7 @@ import type { StorageArea, StorageName } from '@shared/types'
  */
 const parts: Record<StorageName, readonly string[]> = { models: ['models'], recordings: ['meetings', 'projects'] }
 export const areas = Object.keys(parts) as StorageName[]
-const MARK = '.moved-by-kiroku'
+const MARK = '.moved-by-sayreel'
 
 interface Saved {
   /** Folder in use, when it isn't the standard one */
@@ -97,7 +97,7 @@ export class Storage {
   async choose(area: StorageName, picked: string | null): Promise<void> {
     if (!areas.includes(area)) throw new Error('Unknown folder')
     const now = this.folder(area)
-    const target = picked === null || resolve(picked) === resolve(this.data) ? this.data : basename(picked).toLowerCase() === 'kiroku' ? resolve(picked) : join(resolve(picked), 'Kiroku')
+    const target = picked === null || resolve(picked) === resolve(this.data) ? this.data : basename(picked).toLowerCase() === 'sayreel' ? resolve(picked) : join(resolve(picked), 'Sayreel')
     if (resolve(target) === resolve(now)) {
       delete this.saved.next[area]
       return this.save()
@@ -112,14 +112,14 @@ export class Storage {
       await writeFile(probe, '')
       await rm(probe)
     } catch {
-      throw new Error('Kiroku can’t write in this folder. Choose another one.')
+      throw new Error('Sayreel can’t write in this folder. Choose another one.')
     }
     const giveUp = async (text: string): Promise<never> => {
       if (created) await rmdir(target).catch(() => {})
       throw new Error(text)
     }
     if (parts[area].some((p) => !isEmpty(join(now, p)) && !isEmpty(join(target, p)))) {
-      await giveUp(`There are ${area} from Kiroku in ${target} already. Choose another folder.`)
+      await giveUp(`There are ${area} from Sayreel in ${target} already. Choose another folder.`)
     }
     if ((await stat(now)).dev !== (await stat(target)).dev) {
       const [{ used }, free] = [await this.info(area), await freeSpace(target)]

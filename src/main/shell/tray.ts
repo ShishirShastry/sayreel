@@ -49,7 +49,7 @@ export function createTray(ctx: Context, actions: TrayActions): ((state: TraySta
     last = key
     const busy = !!state.meeting || state.recorder !== 'idle'
     tray.setImage(busy ? images.busy : images.idle)
-    tray.setToolTip(state.recorder !== 'idle' ? 'Kiroku: recording the screen' : state.meeting ? 'Kiroku: recording a meeting' : 'Kiroku')
+    tray.setToolTip(state.recorder !== 'idle' ? 'Sayreel: recording the screen' : state.meeting ? 'Sayreel: recording a meeting' : 'Sayreel')
     // Only shown here; the features register them. Linux tray menus can't show them.
     const hint = (accelerator: string): Partial<MenuItemConstructorOptions> => (accelerator && process.platform !== 'linux' ? { accelerator, registerAccelerator: false } : {})
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -57,10 +57,10 @@ export function createTray(ctx: Context, actions: TrayActions): ((state: TraySta
       { label: state.meeting ? 'Stop meeting recording' : 'Record a meeting', click: actions.meeting },
       { label: state.recorder === 'idle' ? 'Record the screen' : 'Stop screen recording', click: actions.screen, ...hint(shortcuts.recorder.shortcut) },
       { type: 'separator' },
-      { label: 'Open Kiroku', click: () => void ctx.showMain() },
+      { label: 'Open Sayreel', click: () => void ctx.showMain() },
       { label: 'Settings', click: () => void ctx.showMain('settings') },
       { type: 'separator' },
-      { label: 'Quit Kiroku', click: () => app.quit() }
+      { label: 'Quit Sayreel', click: () => app.quit() }
     ]))
   }
   if (process.platform === 'win32') tray.on('click', () => void ctx.showMain())

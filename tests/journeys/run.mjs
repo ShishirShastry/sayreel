@@ -1,5 +1,5 @@
 // Uses the built app the way a person would, with real speech models and made-up audio.
-//   npx electron-vite build && KIROKU_MODELS=<folder> node tests/journeys/run.mjs [dictation] [meeting] [import] [video] [recovery]
+//   npx electron-vite build && SAYREEL_MODELS=<folder> node tests/journeys/run.mjs [dictation] [meeting] [import] [video] [recovery]
 // APP=<main.js> tests another build, PICTURES=<folder> is where pictures go.
 // Linux only, with xvfb, openbox, xterm, xdotool, pulseaudio, ffmpeg and unzip: it gets a screen and a sound server of its own.
 // (Chromium's pretend devices won't do: they also replace the picture of the recorded window and the computer's sound.)
@@ -20,7 +20,7 @@ const { default: electron } = await import('electron')
 
 const root = resolve(self, '../../..')
 const target = resolve(process.env.APP ?? join(root, 'out/main/index.js'))
-const pictures = resolve(process.env.PICTURES ?? join(tmpdir(), 'kiroku-journeys'))
+const pictures = resolve(process.env.PICTURES ?? join(tmpdir(), 'sayreel-journeys'))
 const fixture = (name) => join(root, 'fixtures', name)
 const { NODE_OPTIONS: _, ...env } = process.env
 mkdirSync(pictures, { recursive: true })
@@ -58,7 +58,7 @@ async function open({ data = mkdtempSync(join(tmpdir(), 'journey-')), settings =
   const file = join(data, 'settings.json')
   if (!existsSync(file)) writeFileSync(file, JSON.stringify({ onboarded: true, theme: 'light', ...settings }))
   const app = await _electron.launch({
-    executablePath: electron, colorScheme: null, timeout: 40_000, env: { ...env, KIROKU_DATA: data },
+    executablePath: electron, colorScheme: null, timeout: 40_000, env: { ...env, SAYREEL_DATA: data },
     args: [target, '--no-sandbox']
   })
   const problems = []
@@ -83,7 +83,7 @@ async function open({ data = mkdtempSync(join(tmpdir(), 'journey-')), settings =
   return {
     app, page, data, saves, problems, windowOf,
     give: (path) => app.evaluate((_, p) => { globalThis.journeyFile = p }, path),
-    ask: (channel, ...args) => page.evaluate(([c, a]) => window.kiroku.invoke(c, ...a), [channel, args]),
+    ask: (channel, ...args) => page.evaluate(([c, a]) => window.sayreel.invoke(c, ...a), [channel, args]),
     menu: (name) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click(),
     button: (name, exact = false) => page.getByRole('button', { name, exact }).first(),
     shot: async (name) => {
