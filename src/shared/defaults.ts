@@ -21,7 +21,7 @@ export const defaultSettings: Settings = {
   theme: 'system',
   launchAtLogin: false,
   speechModel: 'parakeet-v3',
-  textModel: 'qwen3.5-4b',
+  textModel: 'gemma4-e4b',
   language: 'auto',
   micId: null,
   dictionary: [],

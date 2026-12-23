@@ -15,8 +15,15 @@ interface Entry extends Pick<ModelInfo, 'id' | 'name' | 'description' | 'license
 
 export const catalog: Entry[] = [
   {
-    id: 'qwen3.5-4b', name: 'Qwen 3.5 4B', recommended: true, license: 'Apache 2.0', sizeMB: 2850,
-    description: 'Writes good summaries and answers. Best with 16 GB of memory.',
+    id: 'gemma4-e4b', name: 'Gemma 4 E4B', recommended: true, license: 'Apache 2.0', sizeMB: 4215,
+    description: 'Summaries, answers and the best translations into Hindi and Kannada. Best with 16 GB of memory.',
+    file: 'gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf',
+    url: 'https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf',
+    sha256: 'df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3'
+  },
+  {
+    id: 'qwen3.5-4b', name: 'Qwen 3.5 4B', license: 'Apache 2.0', sizeMB: 2850,
+    description: 'Writes good summaries and answers. Often wrong in Kannada. Best with 16 GB of memory.',
     file: 'Qwen_Qwen3.5-4B-Q4_K_S.gguf',
     url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/main/Qwen_Qwen3.5-4B-Q4_K_S.gguf',
     sha256: '3a6e5e8144696a87d17f136b06fce7fe5008a42737938056df13e11ddba4a01b'

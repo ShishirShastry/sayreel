@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Meeting } from '../src/shared/types'
 import { saysTheSame } from '../src/main/llm/check'
+import { grammarFor } from '../src/main/llm/grammar'
 import { LlmClient, TooLong, type WorkerProcess } from '../src/main/llm/client'
 import type { FromWorker, Task, ToWorker } from '../src/main/llm/protocol'
 import { createText } from '../src/main/llm/service'
@@ -92,9 +93,26 @@ describe('with a model', () => {
     const result = await text.summarize(talk, general)
     expect(result.title).toBe('Launch plan')
     expect(result.summary).toMatchObject({ source: 'model', markdown: '## Decisions\n\n- Launch moves to March' })
-    expect(result.actions.map((a) => [a.text, a.owner, a.at])).toEqual([['Send the new launch plan', 'Ravi', 20], ['Call the printer', 'Mina Holt', 50]])
+    expect(result.actions.map((a) => [a.text, a.owner, a.at])).toEqual([['Send the new launch plan', 'Ravi', 20], ['Book the venue for the launch', 'Ravi', 31.1], ['Call the printer', 'Mina Holt', 50]])
     expect(tasks[0]!.system).not.toContain('printer')
     expect(tasks[0]!.user).toContain('<<<')
+  })
+
+  it('gives the model no way into the end of a list but the bracket itself', () => {
+    const grammar = grammarFor({ type: 'object', properties: { a: { type: 'array', items: { type: 'string', maxLength: 9 }, minItems: 1, maxItems: 3 } } })
+    expect(grammar).toContain('"[" r1 ("," [ ]? r1){0,2} "]"')
+    expect(grammar.split('\n')[0]).toBe('root ::= r3')
+  })
+  it('tries once more when the summary is empty and leaves no fact out', async () => {
+    const empty = { title: 'Launch', sections: [], actions: [] }
+    const again = withModel((_t, n) => (n === 1 ? empty : { points: ['The launch moves to March.'] }))
+    const second = await again.text.summarize(talk, general)
+    expect(second.summary).toMatchObject({ source: 'model', markdown: '## Summary\n\n- The launch moves to March.' })
+    expect(second.actions.map((a) => a.owner)).toContain('Mina Holt')
+
+    const survey = meeting([['me', 'Of the testers 62 percent got lost. The room is booked.'], ['s1', 'Who tells the Lisbon customers is still open.']])
+    const { text } = withModel(() => ({ title: 'Survey', open_questions: ['Who tells the Lisbon customers'], sections: [{ heading: 'Room', points: ['The room is booked'] }], actions: [] }))
+    expect((await text.summarize(survey, general)).summary.markdown).toBe('## Room\n\n- The room is booked\n\n## Also said\n\n- Who tells the Lisbon customers\n- Ravi: “Of the testers 62 percent got lost.”')
   })
 
   it('splits long transcripts, halves parts that do not fit, and merges', async () => {
@@ -118,6 +136,8 @@ describe('with a model', () => {
     expect(await good.text.ask('How much is the budget?', [talk])).toEqual({ text: 'Forty thousand dollars.', citations: [{ meetingId: 'm1', at: expect.any(Number), quote: 'launch budget is now forty thousand' }] })
     const invented = withModel(() => ({ found: true, answer: 'Purple.', sources: [{ passage: 90, quote: 'purple elephants' }] }))
     expect((await invented.text.ask('How much is the budget?', [talk])).text).toContain('matches your question')
+    const open = withModel(() => ({ found: false, answer: 'It was left open what the venue costs.', sources: [{ passage: 4, quote: 'book the venue for the launch' }] }))
+    expect(await open.text.ask('What does the venue cost?', [talk])).toMatchObject({ text: 'It was left open what the venue costs.', citations: [{ at: expect.any(Number) }] })
     const broken = withModel(() => '{"found": tr')
     expect((await broken.text.ask('How much is the budget?', [talk])).citations.length).toBeGreaterThan(0)
   })

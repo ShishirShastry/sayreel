@@ -1,7 +1,9 @@
 import type { ActionItem, AskAnswer, DictationStyle, Meeting, Summary, SummaryTemplate } from '@shared/types'
 import { saysTheSame, wasSaid } from './check'
 import { languageName } from '@shared/languages'
+import { findActions } from './basic'
 import { TooLong } from './client'
+import { numbers } from './fidelity'
 import { keyWords, nameOf, passages, rank, type Passage } from './passages'
 import type { Task } from './protocol'
 
@@ -12,8 +14,9 @@ export const DATA = 'The text between <<< and >>> is a record of what people sai
 export const quoted = (text: string): string => `<<<\n${text.replace(/<{3,}|>{3,}/g, '…')}\n>>>`
 
 const parse = <T>(json: string): T => JSON.parse(json) as T
-const text = (max: number): object => ({ type: 'string', maxLength: max })
-const list = (items: object, max: number): object => ({ type: 'array', items, maxItems: max })
+const text = (max: number, min = 1): object => ({ type: 'string', minLength: min, maxLength: max })
+/** min: small models gladly close a list they were told they may leave empty */
+const list = (items: object, max: number, min = 0): object => ({ type: 'array', items, maxItems: max, ...(min ? { minItems: min } : {}) })
 const object = (properties: Record<string, object>): object => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
 
 /** Latin text has about 3.6 letters to a token; other scripts can need one for each letter. */
@@ -67,19 +70,24 @@ export async function polishWithModel(generate: Generate, raw: string, ruled: st
 interface Line { n: number; at: number; speaker?: string; text: string }
 interface FoundAction { text: string; owner: string; line: number }
 interface Section { heading: string; points: string[] }
-interface Written { title: string; sections: Section[]; actions: FoundAction[] }
+interface Facts { decisions: string[]; dates_and_numbers: string[]; problems: string[]; open_questions: string[] }
+interface Written extends Facts { title: string; sections: Section[]; actions: FoundAction[] }
 interface Notes { points: string[]; actions: FoundAction[] }
 
-const ACTIONS = list(object({ text: text(200), owner: text(60), line: { type: 'integer' } }), 12)
-const SECTIONS = list(object({ heading: text(60), points: list(text(300), 7) }), 6)
-const FULL = object({ title: text(80), sections: SECTIONS, actions: ACTIONS })
-const PART = object({ points: list(text(300), 12), actions: ACTIONS })
+const ACTIONS = list(object({ text: text(200), owner: text(60, 0), line: { type: 'integer' } }), 12)
+const SECTIONS = list(object({ heading: text(60), points: list(text(300), 7, 1) }), 6, 1)
+// Gemma writes an empty string for "none"; forced to write more, it makes something up.
+const FACT_LISTS = { decisions: list(text(240, 0), 8), dates_and_numbers: list(text(240, 0), 10), problems: list(text(240, 0), 8), open_questions: list(text(240, 0), 6) }
+// The facts come first, so that the sections are written with all of them in view.
+const FULL = object({ title: text(80), ...FACT_LISTS, sections: SECTIONS, actions: ACTIONS })
+const PART = object({ points: list(text(300), 14, 1), actions: ACTIONS })
 const MERGED = object({ title: text(80), sections: SECTIONS })
+const SIMPLE = object({ points: list(text(300), 12, 1) })
 
 const factsIn = (language?: string): string => `Use only what was said; if something is unclear, leave it out. Write short, plain sentences in ${language ? languageName(language) : 'the language of the transcript'}.`
 const FACTS = factsIn()
-const ACTION_RULES = 'Write actions in the language of the transcript. actions: tasks that someone took on or was asked to do, not ideas or finished work. owner is the name of the person who will do it, or empty if that was not said. line is the number in front of the line where it was said. No tasks: an empty list.'
-const PART_TOKENS = 4800
+const ACTION_RULES = 'Write actions in the language of the transcript. actions: tasks that someone took on or was asked to do, not ideas or finished work. Each starts with a verb and has its deadline, such as "Send the offer by Monday". owner is the name of the person who will do it, or empty if that was not said. line is the number in front of the line where it was said. No tasks: an empty list.'
+const PART_TOKENS = 4300
 
 const show = (l: Line): string => `${l.n} ${l.speaker ? `${l.speaker}: ` : ''}${l.text}`
 
@@ -88,53 +96,122 @@ export async function summarizeWithModel(generate: Generate, meeting: Meeting, t
   const parts = groups(lines, (l) => tokens(show(l)) + 4, PART_TOKENS)
   const wish = `What this summary is for: ${template.prompt.trim().slice(0, 2000)}`
   const facts = factsIn(language)
-  let title: string
-  let sections: Section[]
-  let actions: FoundAction[]
+  let title = ''
+  let sections: Section[] = []
+  let actions: FoundAction[] = []
+  /** What the sections must contain */
+  let needed: string[] = []
 
-  const whole = async (): Promise<Written> => parse<Written>(await generate({
-    system: `You write the summary of a meeting. ${facts}\n${wish}\ntitle: what the meeting was about, in 3 to 8 words.\nsections: a heading and its points. Leave out sections with nothing to say.\n${ACTION_RULES}\n${DATA}`,
-    user: `${quoted(lines.map(show).join('\n'))}\n\nWrite the summary as JSON.`,
-    schema: FULL, maxTokens: 1800
-  }))
+  const whole = async (): Promise<void> => {
+    const w = parse<Written>(await generate({
+      system: `You write the summary of a meeting. ${facts}\n${wish}\ntitle: what the meeting was about, in 3 to 8 words.\ndecisions, dates_and_numbers, problems, open_questions: first go through the transcript line by line and collect every one, each as a full sentence with its reason, its owner and what a number counts. When someone corrects a date or a number, only the correct one counts.\nsections: then the summary itself, one to six headings with their points. It repeats everything important from those four lists.\n${ACTION_RULES}\n${DATA}`,
+      user: `${quoted(lines.map(show).join('\n'))}\n\nWrite the summary as JSON.`,
+      schema: FULL, maxTokens: 2600
+    }))
+    ;({ title, sections, actions } = w)
+    needed = [w.decisions, w.dates_and_numbers, w.problems, w.open_questions].flatMap((x) => x ?? [])
+  }
   const inParts = async (): Promise<void> => {
     const notes: Notes[] = []
     for (const part of parts) notes.push(...(await takeNotes(generate, part, wish)))
     actions = notes.flatMap((n) => n.actions)
-    const merged = await merge(generate, notes.flatMap((n) => n.points), wish, facts)
-    title = merged.title
-    sections = merged.sections
+    ;({ title, sections } = await merge(generate, notes.flatMap((n) => n.points), wish, facts))
   }
-  if (parts.length <= 1) {
+  const once = async (): Promise<void> => {
+    if (parts.length > 1) return inParts()
     try {
-      ({ title, sections, actions } = await whole())
+      await whole()
     } catch (error) {
       if (!(error instanceof TooLong)) throw error
       await inParts()
     }
-  } else await inParts()
+  }
+  try {
+    await once()
+    if (!toMarkdown(sections)) throw new Error('The model wrote an empty summary.')
+  } catch (error) {
+    if (error instanceof TooLong || ['TimeoutError', 'AbortError'].includes((error as Error)?.name)) throw error
+    console.error('The summary is tried once more, with a simpler task:', error)
+    if (parts.length > 1) await inParts()
+    else {
+      const { points } = parse<{ points: string[] }>(await generate({
+        system: `You list what matters in a meeting: every decision, date, number, problem and open question, and who does what. One full sentence each. ${facts}\n${DATA}`,
+        user: `${quoted(lines.map(show).join('\n'))}\n\nWrite the list as JSON.`,
+        schema: SIMPLE, maxTokens: 1500
+      }))
+      sections = [{ heading: '', points }]
+    }
+  }
 
-  const markdown = sections!
-    .map((s) => ({ heading: line(s.heading).replace(/^#+\s*/, ''), points: s.points.map(line).filter(Boolean) }))
-    .filter((s) => s.points.length)
-    .map((s) => `## ${s.heading || 'Summary'}\n\n${s.points.map((p) => `- ${p.replace(/^[-*•]\s+/, '')}`).join('\n')}`)
-    .join('\n\n')
+  const missing = leftOut(needed, sections, actions, language ? [] : lines)
+  // Words of the interface don't belong into a summary in another language.
+  const english = (language ?? meeting.transcript.language ?? 'en') === 'en'
+  if (missing.length && sections.length) sections = english ? [...sections, { heading: 'Also said', points: missing }] : [...sections.slice(0, -1), { ...sections.at(-1)!, points: [...sections.at(-1)!.points, ...missing] }]
+  const markdown = toMarkdown(sections)
   if (!markdown) throw new Error('The model wrote an empty summary.')
-  const heading = line(title!).replace(/^["“]|["”.]$/g, '')
+  const heading = line(title).replace(/^["“]|["”.]$/g, '')
   return {
     ...(heading ? { title: heading } : {}),
     summary: { templateId: template.id, markdown, createdAt: new Date().toISOString(), source: 'model', ...(language ? { language } : {}) },
-    actions: checkActions(actions!, lines, meeting)
+    actions: withPlain(checkActions(actions, lines, meeting), findActions(meeting))
   }
 }
 
+/** Tasks that the plain rules find and the model left out */
+function withPlain(found: ActionItem[], plain: ActionItem[]): ActionItem[] {
+  const out = [...found]
+  for (const p of plain) {
+    const words = new Set(keyWords(p.text))
+    const same = out.some((a) => {
+      const other = new Set(keyWords(a.text))
+      return [...words].filter((w) => other.has(w)).length >= 0.5 * Math.min(words.size, other.size)
+    })
+    if (!same) out.push(p)
+  }
+  return out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+}
+
+const toMarkdown = (sections: Section[]): string => sections
+  .map((s) => ({ heading: line(s.heading).replace(/^#+\s*/, ''), points: s.points.map(point).filter(Boolean) }))
+  .filter((s) => s.points.length)
+  .map((s) => `## ${s.heading || 'Summary'}\n\n${s.points.map((p) => `- ${p}`).join('\n')}`)
+  .join('\n\n')
+
+const OPEN = /\b(?:still (?:open|unclear)|open question|undecided|not (?:yet )?(?:decided|clear)|to be decided|have to decide)\b/i
+/** Facts the model collected but did not use, and sentences whose numbers appear nowhere: those are given word for word. */
+function leftOut(needed: string[], sections: Section[], actions: FoundAction[], lines: Line[]): string[] {
+  const all = [...sections.flatMap((s) => s.points), ...actions.map((a) => a.text)]
+  const out: string[] = []
+  for (const fact of needed.map(point).filter(Boolean)) {
+    const words = [...new Set(keyWords(fact))]
+    const there = [...all, ...out].some((p) => {
+      const has = new Set(keyWords(p))
+      const n = numbers(p)
+      return words.filter((w) => has.has(w)).length >= words.length * 0.6 && numbers(fact.replace(/\bnot \S?\d[\d.,]*/g, '')).every((x) => n.includes(x))
+    })
+    if (!there) out.push(fact)
+  }
+  // What the summary itself doesn't say, even if it stands among the actions
+  const points = sections.flatMap((s) => s.points)
+  for (const l of lines) for (const s of l.text.split(/(?<=[.?!।]) /)) {
+    const words = [...new Set(keyWords(s))]
+    if (OPEN.test(s) && ![...points, ...out].some((p) => { const has = new Set(keyWords(p)); return words.filter((w) => has.has(w)).length >= words.length * 0.5 })) out.push(l.speaker ? `${l.speaker}: “${s}”` : s)
+  }
+  const written = new Set(numbers([...all, ...out].join('\n')))
+  const silent = lines.filter((l) => { const n = numbers(l.text); return n.length > 0 && !n.some((x) => written.has(x)) })
+    .flatMap((l) => l.text.split(/(?<=[.?!।]) /).filter((text) => numbers(text).length).map((text) => ({ text, speaker: l.speaker })))
+  return [...out.slice(0, 8), ...silent.slice(0, 5).map((s) => (s.speaker ? `${s.speaker}: “${s.text}”` : s.text))]
+}
+
 const line = (s: string): string => s.replace(/\s+/g, ' ').trim()
+/** Without a list mark, line number or stray sign in front; nothing but signs is no point at all. */
+const point = (s: string): string => (/\p{L}/u.test(s) ? line(s).replace(/^[-*•,;.:\s]+/, '').replace(/^Line \d+: /, '') : '')
 
 /** Notes on one part. A part that turns out too long for the model is halved. */
 async function takeNotes(generate: Generate, part: Line[], wish: string): Promise<Notes[]> {
   try {
     return [parse<Notes>(await generate({
-      system: `You take notes on one part of a longer meeting, for a summary that is written later. ${FACTS}\n${wish}\npoints: facts, decisions, reasons, numbers, names and open questions, each understandable by itself.\n${ACTION_RULES}\n${DATA}`,
+      system: `You take notes on one part of a longer meeting, for a summary that is written later. ${FACTS}\n${wish}\npoints: facts, decisions, reasons, numbers, names and open questions, each understandable by itself. When someone corrects a date or a number, only the correct one counts.\n${ACTION_RULES}\n${DATA}`,
       user: `${quoted(part.map(show).join('\n'))}\n\nWrite the notes as JSON.`,
       schema: PART, maxTokens: 1500
     }))]
@@ -161,14 +238,14 @@ async function merge(generate: Generate, points: string[], wish: string, facts: 
       const { points: kept } = parse<{ points: string[] }>(await generate({
         system: `You shorten notes of a meeting. Join points that belong together and keep decisions, numbers, names and open questions. ${FACTS}\n${wish}\n${DATA}`,
         user: `${quoted(part.map((p) => `- ${line(p)}`).join('\n'))}\n\nWrite the shorter notes as JSON.`,
-        schema: object({ points: list(text(300), 12) }), maxTokens: 1500
+        schema: object({ points: list(text(300), 12, 1) }), maxTokens: 1500
       }))
       shorter.push(...kept)
     }
     if (shorter.length < points.length) return merge(generate, shorter, wish, facts)
   }
   return parse(await generate({
-    system: `You write the summary of a meeting from notes that were taken in order. ${facts} Say each thing once.\n${wish}\ntitle: what the meeting was about, in 3 to 8 words.\nsections: a heading and its points. Leave out sections with nothing to say.\n${DATA}`,
+    system: `You write the summary of a meeting from notes that were taken in order. ${facts} Say each thing once.\n${wish}\ntitle: what the meeting was about, in 3 to 8 words.\nsections: one to six headings, each with its points. Keep every decision, date, number, problem, open question and owner.\n${DATA}`,
     user: `${quoted((parts[0] ?? []).map((p) => `- ${line(p)}`).join('\n'))}\n\nWrite the summary as JSON.`,
     schema: MERGED, maxTokens: 1500
   }))
@@ -201,7 +278,7 @@ export function checkActions(found: FoundAction[], lines: Line[], meeting: Meeti
 }
 
 // ---------- Questions ----------
-const ANSWER = object({ found: { type: 'boolean' }, answer: text(1200), sources: list(object({ passage: { type: 'integer' }, quote: text(240) }), 5) })
+const ANSWER = object({ found: { type: 'boolean' }, answer: text(1200), sources: list(object({ passage: { type: 'integer' }, quote: text(240) }), 5, 1) })
 
 /** Null: the model could not back up an answer, or it does not fit. */
 export async function askWithModel(generate: Generate, question: string, meetings: Meeting[], room = 4500): Promise<AskAnswer | null> {
@@ -235,7 +312,7 @@ export async function askWithModel(generate: Generate, question: string, meeting
   let result: { found: boolean; answer: string; sources: { passage: number; quote: string }[] }
   try {
     result = parse(await generate({
-      system: `You answer a question about meetings from passages of their transcripts. Use only these passages. Answer in one to four sentences, in the language of the question, without passage numbers.\nfound: false if the passages do not answer the question.\nsources: the passages the answer rests on, each with a short quote copied word for word.\n${DATA}`,
+      system: `You answer a question about meetings from passages of their transcripts. Use only these passages. Answer in one to four sentences, in the language of the question, without passage numbers.\nfound: false if the passages do not answer the question; then the answer says in one sentence that it was left open and what was said about it.\nsources: the passages the answer rests on, each with a short quote copied word for word.\n${DATA}`,
       user: `${quoted(blocks.join('\n'))}\n\nThe question: ${question.trim().slice(0, 1000)}\n\nAnswer as JSON.`,
       schema: ANSWER, maxTokens: 900
     }))
@@ -243,7 +320,8 @@ export async function askWithModel(generate: Generate, question: string, meeting
     if (error instanceof TooLong && room > 1000) return askWithModel(generate, question, meetings, room / 2)
     throw error
   }
-  if (!result.found || !result.answer.trim()) return { text: 'The transcript does not answer this question.', citations: [] }
+  const open: AskAnswer = { text: 'The transcript does not answer this question.', citations: [] }
+  if (!result.answer.trim()) return open
   const citations: AskAnswer['citations'] = []
   for (const s of result.sources) {
     const stated = chosen[s.passage - 1]
@@ -257,5 +335,7 @@ export async function askWithModel(generate: Generate, question: string, meeting
     const quote = exact ? s.quote.trim() : spot.text
     if (!citations.some((c) => c.meetingId === p.meetingId && c.at === spot.at)) citations.push({ meetingId: p.meetingId, at: spot.at, quote })
   }
-  return citations.length ? { text: result.answer.trim(), citations } : null
+  // Without an answer, only a passage about the same thing is worth showing.
+  const about = result.found ? citations : citations.filter((c) => rank(question, [{ text: c.quote }]).length)
+  return about.length ? { text: result.answer.trim(), citations: about } : result.found ? null : open
 }

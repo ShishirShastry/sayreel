@@ -78,10 +78,12 @@ export default function Page(_: { id?: string }) {
 
   const openAgain = useCallback(() => setOpened((n) => n + 1), [])
   const live = idle && visible
+  // Opening this page must not open the microphone. The level shows once one was picked here.
+  const [listening, setListening] = useState(false)
   const cameras = devices.filter((d) => d.kind === 'videoinput')
   const mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications')
   const cameraError = useCamera(live && allowed('camera') ? choices.cameraId : null, camera, openAgain)
-  const micError = useLevel(live && allowed('microphone') ? choices.micId : null, level, openAgain)
+  const micError = useLevel(live && listening && allowed('microphone') ? choices.micId : null, level, openAgain)
 
   const screens = sources?.filter((s) => s.kind === 'screen') ?? []
   const shown = choices.kind === 'window' ? sources?.filter((s) => s.kind === 'window') ?? [] : screens
@@ -168,8 +170,8 @@ export default function Page(_: { id?: string }) {
           ]} />
           <Menu align="start" label={choices.micId ? 'Microphone: on' : 'Microphone: off'} buttonClass={off(choices.micId ?? '')} button={<><Icon name="dictation" size={20} /><span className="rec-level" aria-hidden="true"><div ref={level} /></span></>} items={[
             { label: 'No microphone', checked: !choices.micId, onSelect: () => choose({ micId: null }) },
-            { label: 'Same as the system', checked: choices.micId === 'default', onSelect: () => choose({ micId: 'default' }) },
-            ...mics.map((d, i) => ({ label: d.label || `Microphone ${i + 1}`, checked: choices.micId === d.deviceId, onSelect: () => choose({ micId: d.deviceId }) })),
+            { label: 'Same as the system', checked: choices.micId === 'default', onSelect: () => { setListening(true); choose({ micId: 'default' }) } },
+            ...mics.map((d, i) => ({ label: d.label || `Microphone ${i + 1}`, checked: choices.micId === d.deviceId, onSelect: () => { setListening(true); choose({ micId: d.deviceId }) } })),
             ...(known(mics, choices.micId) ? [] : [{ label: 'Microphone not connected', checked: true, onSelect: () => {} }])
           ]} />
           <button type="button" className={off(choices.systemAudio ? 'on' : '')} aria-pressed={choices.systemAudio} aria-label="Computer sound" title={choices.systemAudio ? 'Computer sound: on' : 'Computer sound: off'} onClick={() => choose({ systemAudio: !choices.systemAudio })}><Icon name="speaker" size={20} /></button>

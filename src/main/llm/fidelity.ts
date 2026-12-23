@@ -1,3 +1,4 @@
+import { calendar, dayDoubt, mentions } from './days'
 import { allWords } from './passages'
 
 /** Finds signs that a translation lost or changed something. It can't judge style, only what can be counted. */
@@ -21,38 +22,65 @@ const western = (text: string): string => text.normalize('NFKC').replace(/\p{Nd}
   while (zero > n - 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--
   return String(n - zero)
 })
+/** 25 हज़ार is 25,000 and 1 lakh 25 thousand is 1,25,000. The dot under Hindi letters (\u093c) is often left out. */
+const SCALES: [string, number][] = [
+  ['crores?(?!\\p{L})|करोड\u093c?|ಕೋಟಿ|கோடி|కోట్ల?ు?', 1e7],
+  ['millions?(?!\\p{L})|mill[oó]n(?:es)?(?!\\p{L})|मिलियन|ಮಿಲಿಯನ್', 1e6],
+  ['lakhs?(?!\\p{L})|lacs?(?!\\p{L})|लाख|ಲಕ್ಷ|லட்ச|లక్ష', 1e5],
+  ['thousands?(?!\\p{L})|k(?!\\p{L})|mil(?!\\p{L})|हज\u093c?ार|ಸಾವಿರ|ஆயிர|వేల?ు?', 1e3],
+  ['hundreds?(?!\\p{L})|सौ|ನೂರ', 100]
+]
+const SCALE = SCALES.map(([w]) => w).join('|')
+const SCALED = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s?(${SCALE})[\\p{L}\\p{M}]*`, 'giu')
+const factors = SCALES.map(([w, by]) => [new RegExp(`^(?:${w})`, 'iu'), by] as const)
+const inFull = (text: string): string => {
+  const parts = [...text.matchAll(SCALED)].map((m) => {
+    const by = factors.find(([w]) => w.test(m[2]!))?.[1] ?? 1
+    const n = /^\d+[.,]\d{1,2}$/.test(m[1]!) ? Number(m[1]!.replace(',', '.')) : Number(m[1]!.replace(/\D/g, ''))
+    return { from: m.index, to: m.index + m[0].length, by, value: Math.round(n * by) }
+  })
+  let out = ''
+  let at = 0
+  for (let i = 0; i < parts.length; i++) {
+    const { from, by } = parts[i]!
+    let { to, value } = parts[i]!
+    for (let last = by; parts[i + 1] && parts[i + 1]!.by < last && !text.slice(to, parts[i + 1]!.from).trim(); i++) {
+      last = parts[i + 1]!.by
+      value += parts[i + 1]!.value
+      to = parts[i + 1]!.to
+    }
+    out += `${text.slice(at, from)}${value} `
+    at = to
+  }
+  return out + text.slice(at)
+}
 /** 1,00,000 and 100.000 are one number, 3.5 and 3,5 as well; 3:30 is two. */
 export const numbers = (text: string): string[] =>
-  (western(text).match(/\d+(?:[.,'’\u00a0\u202f ]\d+)*/g) ?? []).flatMap((n) => (/^\d+(?: \d+)+$/.test(n) && !/^\d{1,3}(?: \d{3})+$/.test(n) ? n.split(' ') : [n.replace(/\D/g, '')]))
+  (inFull(western(text)).match(/\d+(?:[.,'’\u00a0\u202f ]\d+)*/g) ?? []).flatMap((n) => (/^\d+(?: \d+)+$/.test(n) && !/^\d{1,3}(?: \d{3})+$/.test(n) ? n.split(' ') : [n.replace(/\D/g, '')]))
     .map((n) => n.replace(/^0+(?=\d)/, ''))
 
 const ENGLISH_NUMBER = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|crore|million|billion|half|quarter|dozen|first|second|third|\w+th|once|twice|noon|midnight|couple|double|both|pair|single)\b/i
 
-type Named = { weekday: string[][]; month: string[][] }
-const known = new Map<string, Named>()
-/** Names of the days and months in a language, in the forms that are written in a sentence and alone */
-function calendar(code: string): Named {
-  const found = known.get(code)
-  if (found) return found
-  const forms = (count: number, options: Intl.DateTimeFormatOptions[], date: (i: number) => Date): string[][] =>
-    Array.from({ length: count }, (_, i) => [...new Set(options.flatMap((o) => new Intl.DateTimeFormat(code, { ...o, timeZone: 'UTC', numberingSystem: 'latn' }).formatToParts(date(i)).filter((p) => p.type in o && !/\d/.test(p.value)).map((p) => p.value.toLowerCase())))])
-  const made = {
-    weekday: forms(7, [{ weekday: 'long' }], (i) => new Date(Date.UTC(2024, 0, 7 + i))), // 7 January 2024 was a Sunday
-    month: forms(12, [{ month: 'long' }, { month: 'long', day: 'numeric' }], (i) => new Date(Date.UTC(2024, i, 15)))
-  }
-  if (code === 'hi') made.weekday[4]!.push('बृहस्पति', 'वीरवार')
-  if (code === 'zh') made.weekday = [...'日一二三四五六'].map((d) => [`星期${d}`, `周${d}`, `週${d}`, `礼拜${d}`]).map((w, i) => (i ? w : [...w, '星期天', '周天']))
-  known.set(code, made)
-  return made
+/** Words that say "not". Only looked for in languages where that is reliable; what is looked for in a translation is wider. */
+const NOT: Record<string, { said: RegExp; written: RegExp }> = {
+  en: { said: /\b(?:not|never|nobody|nothing|cannot|without|\w+n['’]t)\b(?! only)/i, written: /\b(?:not|no|never|none|nobody|nothing|neither|nor|cannot|without|unless|unable|impossible|fail\w*|\w+n['’]t)\b/i },
+  hi: { said: /नहीं|(?<!\p{L})मत(?![\p{L}\p{M}])/u, written: /नह|(?<!\p{L})(?:मत|न|ना|बिना|बग|असफल|विफल|अ)/u },
+  kn: { said: /(?<!ಎ)ಲ್ಲ(?!\p{M})|ಬೇಡ/u, written: /ಲ್ಲ(?!\p{M})|ಬೇಡ|ಬಾರದ|ಗದ|ಲಾರ|ದಿದ್ದ|ದಂತೆ|ದಿರ|ದೆ(?![\p{L}\p{M}])|ವಿಫಲ/u }
 }
-/** Endings change a word, so its beginning decides */
-const mentions = (text: string, forms: string[], loose: boolean): boolean => {
-  const words = allWords(text)
-  return forms.some((f) => {
-    if (/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(f)) return text.includes(f)
-    const first = f.split(/[\s-]/)[0]!
-    return loose ? words.some((w) => w.startsWith(first.length > 5 ? first.slice(0, -2) : first.length > 3 ? first.slice(0, -1) : first)) : words.includes(first)
-  })
+
+/** "By Friday" is not "on Friday", and "over 40" is not "40". */
+const LIMITS: { said: RegExp; written: Record<string, RegExp>; lost: string }[] = [
+  { said: /\bby (?:the end|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|next|\d)/i, written: { hi: /तक|पहले|भीतर|अंदर/, kn: /ೊಳಗ|ಒಳಗ|ವರೆಗ|ಮೊದಲ|ಮುನ್ನ|ಮುಂಚ|ವೇಳೆಗ|ಹೊತ್ತಿಗ/ }, lost: 'The deadline (“by”) may be missing.' },
+  { said: /\b(?:over|above|more than|at least) [^\p{L}]?\d/iu, written: { hi: /अधिक|ज\u093c?्यादा|ऊपर|कम से कम|पार/, kn: /ಗಿಂತ|ಹೆಚ್ಚ|ಮೀರ|ಮೇಲ|ಕನಿಷ್ಠ/ }, lost: 'The limit (“over”) may be missing.' },
+  { said: /\b(?:under|below|less than|at most) [^\p{L}]?\d/iu, written: { hi: /कम|नीचे|अधिकतम|ज\u093c?्यादा से/, kn: /ಗಿಂತ|ಕಡಿಮೆ|ಒಳಗ|ಗರಿಷ್ಠ/ }, lost: 'The limit (“under”) may be missing.' }
+]
+/** First and last letter of the alphabets that need only one block of Unicode */
+const BLOCKS: Record<string, [string, string]> = { hi: ['0900', '097F'], mr: ['0900', '097F'], bn: ['0980', '09FF'], gu: ['0A80', '0AFF'], ta: ['0B80', '0BFF'], te: ['0C00', '0C7F'], kn: ['0C80', '0CFF'], ml: ['0D00', '0D7F'] }
+/** For languages of India: a grammar without the letters of any third alphabet. Small models mix them up in the middle of a word. */
+export function lettersOf(code: string): string | undefined {
+  const block = BLOCKS[code]
+  // Latin for names, the full stop of Hindi, and signs such as quotes, joiners and ₹
+  return block && `root ::= [\\u0020-\\u024F\\u0964\\u0965\\u${block[0]}-\\u${block[1]}\\u2000-\\u22FF]+`
 }
 
 const SCRIPT_GUESS: [string, RegExp][] = [['hi', SCRIPTS.hi!], ['kn', SCRIPTS.kn!], ['ta', SCRIPTS.ta!], ['te', SCRIPTS.te!], ['ml', SCRIPTS.ml!], ['bn', SCRIPTS.bn!], ['gu', SCRIPTS.gu!], ['ja', /[\p{Script=Hiragana}\p{Script=Katakana}]/gu], ['zh', SCRIPTS.zh!], ['ko', SCRIPTS.ko!], ['ru', SCRIPTS.ru!], ['ar', SCRIPTS.ar!]]
@@ -84,6 +112,9 @@ export function doubt(source: string, result: string, o: { to: string; from?: st
   const right = count(rest, scriptOf(o.to))
   if (letters > 3 && right < letters * (scriptOf(o.to) === LATIN ? 0.8 : allWords(source).length > 3 ? 0.45 : 0) && !same) return 'Part of it may not be translated.'
 
+  // Small models sometimes slip into another alphabet in the middle of a word.
+  if ([...text.matchAll(/\p{L}/gu)].some(([c]) => !count(c, scriptOf(o.to)) && !count(c, LATIN) && !source.includes(c))) return 'Some letters are from another alphabet.'
+
   const [before, after] = [weight(source), weight(text)]
   if (after > before * 3 + 40 || (before > 25 && after > before * 2.6)) return 'It is much longer than what was said.'
   if (before > 25 && after < before * 0.4) return 'It is much shorter than what was said.'
@@ -108,8 +139,11 @@ export function doubt(source: string, result: string, o: { to: string; from?: st
   }
   if (from && !same) {
     const [a, b] = [calendar(from), calendar(o.to)]
-    const day = a.weekday.findIndex((w, i) => mentions(source, w, false) && !mentions(text, b.weekday[i]!, true))
-    if (day >= 0) return 'The day of the week may be missing or different.'
+    const day = dayDoubt(source, text, from, o.to)
+    if (day) return day
+    if (NOT[from]?.said.test(source) && NOT[o.to] && !NOT[o.to]!.written.test(text)) return 'A “not” may be missing.'
+    const limit = from === 'en' && LIMITS.find((l) => l.said.test(source) && l.written[o.to]?.test(text) === false)
+    if (limit) return limit.lost
     // "may" and "march" are ordinary words too.
     const month = a.month.findIndex((w, i) => mentions(from === 'en' ? (source.match(/\b\p{Lu}\p{L}+/gu) ?? []).filter((x, j) => j || !/^(?:May|March)$/.test(x)).join(' ') : source, w, false) && !mentions(text, b.month[i]!, true) && !numbers(text).includes(String(i + 1)))
     if (month >= 0) return 'The month may be missing or different.'
