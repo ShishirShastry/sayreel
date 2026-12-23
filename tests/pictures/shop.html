@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Tideline</title>
+<style>
+*{box-sizing:border-box;margin:0}body{width:1280px;height:800px;font:14px/1.45 Inter,system-ui,sans-serif;color:#17302f;background:#f4f7f5;display:grid;grid-template-columns:196px 1fr;overflow:hidden}
+aside{background:#12403e;color:#cfe3df;padding:24px 16px;display:grid;gap:4px;align-content:start}aside b{color:#fff;font-size:18px;margin:0 10px 22px}aside span{padding:9px 10px;border-radius:8px}aside .on{background:#1d5552;color:#fff}
+main{padding:26px 30px;position:relative}h1{font-size:25px;letter-spacing:-.02em}p.s{color:#5d7573;margin:2px 0 20px}
+.k{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.k div,.c,.t{background:#fff;border-radius:12px;padding:15px 17px;box-shadow:0 1px 2px #12403e1c}.k small{color:#5d7573}.k b{display:block;font-size:25px;letter-spacing:-.02em}.up{color:#1c8a5b}
+.r{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin:14px 0}h2{font-size:15px;margin-bottom:12px}
+.b{height:150px;display:flex;align-items:end;gap:11px}.b i{flex:1;background:#9fd0c4;border-radius:5px 5px 0 0;transform-origin:bottom}.b i.h{background:#e8875a}
+.l{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #e6eeeb}.t{padding:8px 17px}.t .l{padding:9px 0}.t .l:first-child{border:0;color:#5d7573}.t .l span{flex:1}
+.g{border-radius:99px;padding:2px 10px;background:#dcf1e7;color:#176a48;flex:none!important;width:84px;text-align:center}.w{background:#fdeadd;color:#a4501f}
+button{position:absolute;right:30px;top:30px;font:600 14px Inter;background:#e0703e;color:#fff;border:0;border-radius:9px;padding:10px 17px}
+.d{position:absolute;right:30px;top:84px;width:330px;background:#fff;border-radius:14px;padding:19px;box-shadow:0 18px 50px #12403e44;transform-origin:top right}.d label{display:block;color:#5d7573;font-size:12.5px;margin:12px 0 4px}.d div{border:1px solid #cfdeda;border-radius:8px;padding:8px 11px;min-height:38px}.d em{display:block;margin-top:16px;background:#e0703e;color:#fff;border-radius:9px;text-align:center;padding:10px;font-style:normal;font-weight:600}
+</style>
+<aside><b>Tideline</b><span class="on">Today</span><span>Bookings</span><span>Boats</span><span>Guides</span><span>Guests</span><span>Reports</span></aside>
+<main><h1>Good morning, Anna</h1><p class="s">Six tours leave today. The first boat goes out at 9:00.</p><button>New booking</button>
+<div class="k"><div><small>Guests today</small><b>48</b><span class="up">12 more than last week</span></div><div><small>Seats left</small><b>14</b><span>on three tours</span></div><div><small>Boats out</small><b>5 of 6</b><span>one in service</span></div><div><small>Tide</small><b>10:42</b><span>high water</span></div></div>
+<div class="r"><div class="c"><h2>Bookings this week</h2><div class="b"></div></div><div class="c"><h2>Weather at the pier</h2><div class="l"><span>Wind</span><b>9 knots</b></div><div class="l"><span>Waves</span><b>0.4 m</b></div><div class="l"><span>Visibility</span><b>Good</b></div><div class="l"><span>Sunset</span><b>17:58</b></div></div></div>
+<div class="t"><div class="l"><span>Tour</span><span>Leaves</span><span>Guide</span><span>Guests</span><span class="g" style="background:none">Status</span></div>
+<div class="l"><span>Harbour morning</span><span>9:00</span><span>Ben</span><span>10 of 12</span><span class="g">Ready</span></div><div class="l"><span>Seal island</span><span>10:30</span><span>Priya</span><span>12 of 12</span><span class="g">Full</span></div><div class="l"><span>Lighthouse loop</span><span>13:00</span><span>Mateo</span><span>6 of 12</span><span class="g w">Seats left</span></div><div class="l"><span>Sunset sail</span><span>16:45</span><span>Ben</span><span>12 of 12</span><span class="g">Full</span></div></div>
+<div class="d"><h2>New booking</h2><label>Tour</label><div>Lighthouse loop, 13:00</div><label>Guest</label><div id="n"></div><label>Seats</label><div>2</div><em>Book two seats</em></div></main>
+<script>
+const heights=[52,70,64,88,122,146,110];document.querySelector('.b').innerHTML=heights.map((h,i)=>`<i style="height:${h}px" class="${i==5?'h':''}"></i>`).join('')
+// The page at a moment of the recording, in seconds
+window.at=(t)=>{const e=(a,l)=>{const x=Math.min(1,Math.max(0,(t-a)/l));return 1-(1-x)**3}
+document.querySelectorAll('.b i').forEach((b,i)=>b.style.transform=`scaleY(${e(i*.09,.8)})`)
+const d=document.querySelector('.d'),o=e(4.1,.35)*(1-e(9.3,.25));d.style.opacity=o;d.style.transform=`scale(${.94+.06*o})`
+document.querySelector('#n').textContent='Clara Lindqvist'.slice(0,Math.max(0,Math.floor((t-5.6)*9)))}
+at(99)
+</script>
