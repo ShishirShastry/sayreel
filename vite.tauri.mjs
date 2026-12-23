@@ -11,7 +11,9 @@ const common = { configFile: false, logLevel: 'warn' }
 const late = {
   name: 'late',
   transform(code) {
-    if (code.includes("load('electron')")) return `import * as standIn from 'electron'\n${code.replaceAll("load('electron')", 'standIn')}`
+    // Either kind of quotes: other steps may have rewritten them.
+    const call = /\bload\((['"])electron\1\)/g
+    if (call.test(code)) return `import * as standIn from 'electron'\n${code.replace(call, 'standIn')}`
   }
 }
 

@@ -22,7 +22,8 @@ beforeAll(() => {
   files[`model/test/${'long'.repeat(40)}`] = Buffer.from('x')
   for (const [name, data] of Object.entries(files)) writeFileSync(join(folder, name), data)
   archive = join(folder, 'a.tar.bz2')
-  execFileSync('tar', ['cjf', archive, '-C', folder, 'model'])
+  // Short names: to the tar of Git for Windows, "C:" is another computer.
+  execFileSync('tar', ['cjf', 'a.tar.bz2', 'model'], { cwd: folder })
 })
 afterAll(() => rmSync(folder, { recursive: true }))
 
