@@ -45,6 +45,17 @@ const server = createServer((line) => {
 server.listen(0, '127.0.0.1', () => writeFileSync(process.env.DRIVER_PORT, String(server.address().port)))
 server.unref()
 
+// On a Mac the tests share the screen with a person: windows stay beside it and leave the keyboard alone. LOUD=1 shows them.
+if (process.platform === 'darwin' && !process.env.LOUD) {
+  const shown = BrowserWindow.prototype.showInactive
+  BrowserWindow.prototype.show = BrowserWindow.prototype.showInactive = function () {
+    const { width } = this.getBounds()
+    shown.call(this)
+    this.setPosition(-width - 200, 100)
+  }
+  BrowserWindow.prototype.focus = function () {}
+}
+
 const hear = BrowserWindow.prototype.hear
 BrowserWindow.prototype.hear = function (event, state) {
   if (event === 'loaded' && !this.url.startsWith('data:')) {
