@@ -120,7 +120,9 @@ const journeys = {
       check(m.status === 'ready', `The meeting is not ready: ${m.error}`)
       console.log(`      ${Math.round(m.duration)} s of speech in ${Math.round((Date.now() - began) / 1000)} s`)
       const said = m.transcript.segments.map((s) => `${s.speaker}: ${s.text}`).join('\n')
-      has(said, 'most customers', 'twelve dollars', 'beta testers')
+      has(said, 'most customers', 'beta testers')
+      // The voice sounds a little different each time the test file is made, and the price is then written in another way.
+      check(/(twelve|12) dollars|\$ ?12/i.test(said), `The price is missing:\n${said}`)
       check(new Set(m.transcript.segments.map((s) => s.speaker)).size === 2, `Not two voices:\n${said}`)
       check(m.summary?.markdown, 'No summary')
       step('Word file')
