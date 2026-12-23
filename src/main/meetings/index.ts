@@ -1,11 +1,12 @@
 import { constants, existsSync } from 'node:fs'
 import { copyFile, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
-import { app, clipboard, ClipboardItem, desktopCapturer, dialog, Notification, shell } from 'electron'
+import { app, clipboard, ClipboardItem, desktopCapturer, dialog, Notification, shell, systemPreferences } from 'electron'
 import { mediaUrl } from '@shared/api'
 import type { Meeting } from '@shared/types'
 import type { Context, Register } from '../context'
-import { CallWatch, look, type Call, type CallApp } from './detect'
+import { CallWatch, look, type Call, type CallApp, nameFromTitles } from './detect'
+import { findHelper } from '../recorder/helper'
 import { exportMeeting, fileName, forClipboard, toDocx } from './export'
 import { Processor } from './process'
 import { CaptureWindow, PARTS, Recording } from './recording'
@@ -259,12 +260,16 @@ export const register: Register = async (ctx) => {
   watchCalls(ctx, () => !!recording || !!starting, (call) => start({ app: call.app }))
 }
 
+/** Notices a call and brings the app up, ready to record. It never records by itself. */
 function watchCalls(ctx: Context, isRecording: () => boolean, record: (call: Call) => Promise<string>): void {
   const shown = new Set<Notification>()
-  const watch = new CallWatch(async (call) => {
-    call = await nameBrowserCall(call)
+  const helper = findHelper({
+    platform: process.platform, packaged: app.isPackaged, resources: process.resourcesPath, node: process.execPath,
+    roots: [app.getAppPath(), join(app.getAppPath(), '..', '..')]
+  })?.file
+  const watch = new CallWatch((call) => {
     if (isRecording() || !ctx.settings.get().meetings.detectCalls) return
-    ctx.emit('meetings:callDetected', { app: call.app })
+    void bringUp(ctx).then(() => ctx.emit('meetings:callDetected', { app: call.app }))
     if (!Notification.isSupported()) return
     const note = new Notification({
       title: call.label === 'your browser' ? 'A call may have started in your browser' : `A ${call.label} call has started`,
@@ -279,30 +284,50 @@ function watchCalls(ctx: Context, isRecording: () => boolean, record: (call: Cal
     note.on('click', () => void ctx.showMain('meetings'))
     note.on('close', () => shown.delete(note))
     note.show()
-  })
+  }, (call) => call.app !== 'other')
   let failures = 0
+  let looking = false
   const timer = setInterval(async () => {
-    if (!ctx.settings.get().meetings.detectCalls || failures > 5) return
+    if (!ctx.settings.get().meetings.detectCalls || failures > 5 || looking) return
+    looking = true
     try {
-      watch.update(await look(new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)])), isRecording())
+      const calls = await look(new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)]), helper)
+      watch.update(await Promise.all(calls.map((c) => nameBrowserCall(c))), isRecording())
       failures = 0
     } catch (error) {
       // For example no sound server. Don't keep trying all day.
       if (++failures > 5) console.error('Calls can’t be noticed on this computer:', error)
+    } finally {
+      looking = false
     }
-  }, 5000)
+  }, 3000)
   ctx.onQuit(() => clearInterval(timer))
 }
 
+/** Shows the app above the other windows without taking the keyboard from the call. */
+async function bringUp(ctx: Context): Promise<void> {
+  const open = ctx.getWindow('main')
+  if (!open) {
+    await ctx.showMain('meetings')
+    return new Promise((ready) => setTimeout(ready, 700)) // until the page listens
+  }
+  if (open.isMinimized()) open.restore()
+  open.showInactive()
+  open.moveTop()
+}
+
+let named: { at: number; call: Call } | undefined
 /** Window titles tell which call is open in the browser, where they can be read without asking for permission. */
 async function nameBrowserCall(call: Call): Promise<Call> {
-  if (call.key !== 'browser' || process.platform === 'darwin' || process.env.WAYLAND_DISPLAY) return call
+  if (call.key !== 'browser' || process.env.WAYLAND_DISPLAY) return call
+  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') return call
+  if (named && Date.now() - named.at < 30_000) return named.call // reading titles is slow, and a call is long
   try {
     const titles = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).map((s) => s.name)
-    if (titles.some((t) => /^Meet\b|Google Meet/.test(t))) return { ...call, app: 'meet', label: 'Google Meet' }
-    if (titles.some((t) => /Microsoft Teams/.test(t))) return { ...call, app: 'teams', label: 'Teams' }
-    if (titles.some((t) => /Slack.*huddle|huddle.*Slack/i.test(t))) return { ...call, app: 'slack', label: 'Slack' }
-    if (titles.some((t) => /\bZoom\b/.test(t))) return { ...call, app: 'zoom', label: 'Zoom' }
-  } catch { /* the general name will do */ }
-  return call
+    const result = nameFromTitles(call, titles)
+    if (result.app !== 'other') named = { at: Date.now(), call: result }
+    return result
+  } catch {
+    return call // the general name will do
+  }
 }

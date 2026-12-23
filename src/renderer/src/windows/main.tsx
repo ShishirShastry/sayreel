@@ -1,4 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
+import type { Events } from '@shared/api'
 import type { RecorderState } from '@shared/types'
 import { invoke, on } from '@/lib/api'
 import { go, useRoute } from '@/lib/route'
@@ -12,7 +13,7 @@ import Screenshots from '@/pages/screenshots'
 import Settings from '@/pages/settings'
 import { loadApp, useApp } from '@/pages/settings/state'
 import Setup from '@/pages/setup'
-import { Button, Empty, errorText, Icon, Overlays, time, toast, toastError, type IconName } from '@/ui'
+import { Button, Empty, errorText, Icon, Overlays, time, toastError, type IconName } from '@/ui'
 import { Mark } from '@/ui/mark'
 import '@/ui/shell.css'
 
@@ -25,14 +26,12 @@ document.documentElement.dataset.platform = /Mac/.test(navigator.userAgent) ? 'm
 export default function Main() {
   const { route } = useRoute()
   const settings = useApp((s) => s.settings)
+  const [call, setCall] = useState<Events['meetings:callDetected']['app'] | null>(null)
   useEffect(() => {
     const off = [
       loadApp(),
       on('app:navigate', go),
-      on('meetings:callDetected', ({ app }) => {
-        const name = { zoom: 'Zoom', meet: 'Google Meet', teams: 'Teams', slack: 'Slack', other: '' }[app]
-        toast(name ? `A ${name} call has started.` : 'A call may have started.', { action: { label: 'Record it', run: () => void startRecording() } })
-      })
+      on('meetings:callDetected', ({ app }) => setCall(app))
     ]
     return () => off.forEach((f) => f())
   }, [])
@@ -51,8 +50,27 @@ export default function Main() {
         <div className="running"><MeetingRunning here={here === 'meetings' ? id : undefined} /><ScreenRunning /></div>
         <button type="button" className={here === 'settings' ? 'nav active' : 'nav'} aria-current={here === 'settings' ? 'page' : undefined} onClick={() => go('settings')}><Icon name="settings" />Settings</button>
       </nav>
-      <main className="page"><Broken key={route}><Page id={id} /></Broken></main>
+      <main className="page">{call && <CallBar app={call} close={() => setCall(null)} />}<Broken key={route}><Page id={id} /></Broken></main>
       <Overlays />
+    </div>
+  )
+}
+
+/** A call was noticed: one press records it. */
+function CallBar({ app, close }: { app: Events['meetings:callDetected']['app']; close: () => void }) {
+  const recording = useRecording()
+  const name = { zoom: 'Zoom', meet: 'Google Meet', teams: 'Teams', slack: 'Slack', other: '' }[app]
+  useEffect(() => {
+    if (recording) close()
+    const timer = setTimeout(close, 10 * 60_000)
+    return () => clearTimeout(timer)
+  }, [recording])
+  return (
+    <div className="call-bar" role="status">
+      <strong>{name ? `You are in a ${name} call.` : 'You may be in a call.'}</strong>
+      <span>Tell the others before you record.</span>
+      <Button kind="quiet" onClick={close}>Not now</Button>
+      <Button kind="primary" onClick={() => { close(); void startRecording() }}>Record</Button>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 // Records the picture of a screen or window without the pointer. See ../PROTOCOL.md.
 // One file, no packages: build.sh compiles it with xcrun swiftc. Needs macOS 13.
 import AVFoundation
+import CoreAudio
 import CoreGraphics
 import CoreMedia
 import CoreVideo
@@ -536,9 +537,45 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     }
 }
 
+// ---------- Who uses the microphone ----------
+
+/// One line for each program that records sound right now. Needs no permission, and no sound is read.
+func listMicrophoneUsers() {
+    guard #available(macOS 14.4, *) else { fail("unsupported", "Needs macOS 14.4") }
+    func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+    var list = address(kAudioHardwarePropertyProcessObjectList)
+    var size: UInt32 = 0
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { fail("failed", "The list of programs could not be read") }
+    var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &processes) == noErr else { fail("failed", "The list of programs could not be read") }
+    for process in processes.prefix(Int(size) / MemoryLayout<AudioObjectID>.size) {
+        var running = address(kAudioProcessPropertyIsRunningInput)
+        var on: UInt32 = 0
+        var length = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(process, &running, 0, nil, &length, &on) == noErr, on != 0 else { continue }
+        var who = address(kAudioProcessPropertyPID)
+        var pid: pid_t = 0
+        length = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(process, &who, 0, nil, &length, &pid) == noErr else { continue }
+        var name = address(kAudioProcessPropertyBundleID)
+        var bundle: Unmanaged<CFString>?
+        length = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        _ = withUnsafeMutablePointer(to: &bundle) { AudioObjectGetPropertyData(process, &name, 0, nil, &length, $0) }
+        say(["type": "microphone", "pid": Int(pid), "bundle": (bundle?.takeRetainedValue() as String?) ?? ""])
+    }
+}
+
 // ---------- Start ----------
 
 signal(SIGPIPE, SIG_IGN)
+
+if CommandLine.arguments.dropFirst() == ["--microphone-users"] {
+    listMicrophoneUsers()
+    exit(0)
+}
 // Connects to the window server. Without it, ScreenCaptureKit can stop a command-line program with an assertion.
 _ = CGMainDisplayID()
 

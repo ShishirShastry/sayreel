@@ -1,5 +1,5 @@
 // Uses the built app the way a person would, with real speech models and made-up audio.
-//   npx electron-vite build && SAYREEL_MODELS=<folder> node tests/journeys/run.mjs [dictation] [meeting] [import] [video] [recovery]
+//   npx electron-vite build && SAYREEL_MODELS=<folder> node tests/journeys/run.mjs [call] [dictation] [meeting] [import] [video] [recovery]
 // APP=<main.js> tests another build, PICTURES=<folder> is where pictures go.
 // Linux only, with xvfb, openbox, xterm, xdotool, pulseaudio, ffmpeg and unzip: it gets a screen and a sound server of its own.
 // (Chromium's pretend devices won't do: they also replace the picture of the recorded window and the computer's sound.)
@@ -102,6 +102,29 @@ const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const has = (text, ...words) => { for (const w of words) check(plain(text).includes(plain(w)), `“${w}” is missing in: ${text}`) }
 
 const journeys = {
+  async call(step) {
+    const k = await open()
+    let browser
+    try {
+      step('the app is hidden, a browser opens the microphone')
+      const main = (code) => k.app.evaluate(({ BrowserWindow }, c) => new Function('w', c)(BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=main'))), code)
+      await main('w.hide()')
+      browser = spawn('parec', ['--property=application.process.binary=chrome', '--property=application.process.id=1'], { env, stdio: ['ignore', 'ignore', 'ignore'] })
+      await until(() => main('return w.isVisible()'), 'the app to come up', 15)
+      const bar = k.page.locator('.call-bar')
+      await bar.waitFor()
+      check(await k.ask('meetings:active') === null, 'It records by itself')
+      await k.shot('call')
+      step('record it')
+      await bar.getByRole('button', { name: 'Record' }).click()
+      await until(() => k.ask('meetings:active'), 'the recording', 10)
+      await k.ask('meetings:stop')
+      return k.problems
+    } finally {
+      browser?.kill()
+      await k.close()
+    }
+  },
   async dictation(step) {
     const k = await open()
     try {

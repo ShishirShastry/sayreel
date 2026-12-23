@@ -8,7 +8,7 @@ import type { Context } from '../src/main/context'
 import { defaultSettings } from '@shared/defaults'
 
 vi.mock('electron', () => ({ app: { commandLine: { getSwitchValue: () => '', appendSwitch: () => {} } }, powerSaveBlocker: { start: () => 1, stop: () => {}, isStarted: () => false }, systemPreferences: {} }))
-import { CallWatch, fromMac, fromPactl, fromPipewire, fromWindows, type Call } from '../src/main/meetings/detect'
+import { CallWatch, fromMac, fromMicrophoneUsers, nameFromTitles, fromPactl, fromPipewire, fromWindows, type Call } from '../src/main/meetings/detect'
 import { exportMeeting, fileName, forClipboard, toDocx } from '../src/main/meetings/export'
 import { isEcho, mergeStreams, nameVoices } from '../src/main/meetings/segments'
 import { MeetingStore } from '../src/main/meetings/store'
@@ -173,6 +173,22 @@ describe('calls', () => {
     expect(fromPactl(pactl).map((c) => c.app)).toEqual(['zoom'])
     expect(fromPactl(pactl, new Set([7]))).toEqual([])
     expect(fromPipewire(JSON.stringify([{ info: { props: { 'media.class': 'Stream/Input/Audio', 'application.process.binary': 'firefox' } } }, {}])).map((c) => c.key)).toEqual(['browser'])
+  })
+  it('knows a Google Meet in the browser on a Mac, and tells at once', () => {
+    const lines = '{"bundle":"com.google.Chrome.helper","pid":7,"type":"microphone"}\n{"bundle":"com.apple.VoiceMemos","pid":8,"type":"microphone"}\n{"bundle":"","pid":9,"type":"microphone"}\n'
+    const calls = fromMicrophoneUsers(lines, '  9 /Applications/zoom.us.app/Contents/MacOS/zoom.us\n')
+    expect(calls.map((c) => c.key)).toEqual(['browser', 'zoom'])
+    expect(fromMicrophoneUsers(lines, '', new Set([7]))).toEqual([])
+    const named = nameFromTitles(calls[0], ['Inbox', 'Meet - abc-defg-hij - Google Chrome'])
+    expect(named).toMatchObject({ key: 'browser', app: 'meet', label: 'Google Meet' })
+    expect(nameFromTitles(calls[0], ['Meeting notes']).app).toBe('other')
+    const told: Call[] = []
+    const watch = new CallWatch((c) => void told.push(c), (c) => c.app !== 'other')
+    watch.update([calls[0]])
+    expect(told.length).toBe(0)
+    watch.update([named])
+    watch.update([named])
+    expect(told).toEqual([named])
   })
   it('tells once per call', () => {
     const told: Call[] = []

@@ -21,3 +21,7 @@ Output, one JSON object per line:
 Commands, one per line: `pause`, `resume`, `stop`, each optionally followed by the moment it counts from, in Date.now() milliseconds. When the input closes, the program stops and finishes the file, so an app that crashes loses nothing.
 
 Times in the file are recorded time: 0 is `startedAt`, pauses are taken out, and the last picture lasts until the stop. A still screen is written again about once a second, so that the file keeps growing.
+
+## Who uses the microphone (Mac only)
+
+`screen-capture --microphone-users` prints one line for each program that records sound now, then ends: `{"type":"microphone","pid":123,"bundle":"com.google.Chrome.helper"}`. It is how the app notices a call. It needs macOS 14.4, no permission, and reads no sound.

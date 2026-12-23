@@ -53,6 +53,28 @@ export function fromMac(processes: string, assertions: string, ours: ReadonlySet
   return calls
 }
 
+/** macOS 14.4 and newer: our own program (native/mac) lists who uses the microphone. */
+export function fromMicrophoneUsers(lines: string, processes: string, ours: ReadonlySet<number> = new Set()): Call[] {
+  const names = new Map(processes.split('\n').map((l) => /^\s*(\d+)\s+(.+?)\s*$/.exec(l)).filter((m) => !!m).map((m) => [Number(m[1]), m[2]]))
+  return lines.split('\n').flatMap((line) => {
+    if (!line.startsWith('{')) return []
+    const { type, pid, bundle } = JSON.parse(line) as { type?: string; pid: number; bundle?: string }
+    if (type !== 'microphone' || ours.has(pid)) return []
+    const call = callFrom(bundle ?? '') ?? callFrom(names.get(pid) ?? '')
+    return call ? [call] : []
+  })
+}
+
+/** Browser windows are named after the page that is open in them. */
+export function nameFromTitles(call: Call, titles: string[]): Call {
+  const any = (pattern: RegExp): boolean => titles.some((t) => pattern.test(t))
+  if (any(/^Meet\b|Google Meet|meet\.google\.com/)) return { ...call, app: 'meet', label: 'Google Meet' }
+  if (any(/Microsoft Teams/)) return { ...call, app: 'teams', label: 'Teams' }
+  if (any(/Slack.*huddle|huddle.*Slack/i)) return { ...call, app: 'slack', label: 'Slack' }
+  if (any(/\bZoom\b/)) return { ...call, app: 'zoom', label: 'Zoom' }
+  return call
+}
+
 /** Windows: the privacy settings' list of who uses the microphone. No end time = in use now. */
 export function fromWindows(registry: string): Call[] {
   const calls: Call[] = []
@@ -95,8 +117,13 @@ const run = (file: string, args: string[]): Promise<string> =>
     execFile(file, args, { timeout: 4000, maxBuffer: 32e6, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } }, (error, out) => (error ? reject(error) : resolve(out)))
   })
 
-export async function look(ours: ReadonlySet<number>, platform: NodeJS.Platform = process.platform): Promise<Call[]> {
+/** `helper` is our own program for the Mac, where there is one. */
+export async function look(ours: ReadonlySet<number>, helper?: string, platform: NodeJS.Platform = process.platform): Promise<Call[]> {
   if (platform === 'darwin') {
+    if (helper) {
+      const [users, processes] = await Promise.all([run(helper, ['--microphone-users']).catch(() => null), run('/bin/ps', ['-axo', 'pid=,comm='])])
+      if (users !== null) return fromMicrophoneUsers(users, processes, ours)
+    }
     const [processes, assertions] = await Promise.all([run('/bin/ps', ['-axo', 'pid=,comm=']), run('/usr/bin/pmset', ['-g', 'assertions']).catch(() => '')])
     return fromMac(processes, assertions, ours)
   }
@@ -110,11 +137,11 @@ export async function look(ours: ReadonlySet<number>, platform: NodeJS.Platform 
   }
 }
 
-/** Reports each call once: after two looks in a row, and again only after it was gone for a while. */
+/** Reports each call once: at the second look, or at the first if `sure` knows its name; again only after it was gone for a while. */
 export class CallWatch {
   private seen = new Map<string, { looks: number; gone: number; told: boolean }>()
 
-  constructor(private readonly onCall: (call: Call) => void) {}
+  constructor(private readonly onCall: (call: Call) => void, private readonly sure: (call: Call) => boolean = () => false) {}
 
   update(calls: Call[], quiet = false): void {
     const now = new Map(calls.map((c) => [c.key, c]))
@@ -124,7 +151,7 @@ export class CallWatch {
       s.looks++
       s.gone = 0
       if (quiet) s.told = true
-      if (s.told || s.looks < 2) continue
+      if (s.told || (s.looks < 2 && !this.sure(call))) continue
       s.told = true
       this.onCall(call)
     }

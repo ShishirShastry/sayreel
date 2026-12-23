@@ -19,3 +19,7 @@ button.run { padding-right: var(--s-2); }
 [data-platform='mac'] .brand { margin: 0 -10px; padding: 50px calc(10px + var(--s-2)) var(--s-3); }
 /* The scroll bar must not push a page aside when it comes and goes. */
 .page:has(> .home, > .settings, > .dict, > .rec) { scrollbar-gutter: stable; }
+
+/* A call was noticed */
+.call-bar { position: sticky; z-index: 30; top: 0; display: flex; align-items: center; gap: var(--s-3); width: fit-content; max-width: 100%; margin: 0 auto var(--s-5); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
+.call-bar span { overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
