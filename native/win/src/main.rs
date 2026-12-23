@@ -1,17 +1,22 @@
 //! Records the picture of a screen or window without the pointer. See ../PROTOCOL.md.
 mod encode;
+mod filler;
 mod gpu;
 mod list;
+mod picture;
+mod sound;
 mod timeline;
 
 use std::io::{BufRead, Write};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use encode::Encoder;
 use gpu::Gpu;
+use picture::{Camera, PNG};
 use timeline::Timeline;
-use windows::core::{h, w, IInspectable, Interface, Result as WinResult};
+use windows::core::{h, w, IInspectable, Interface, Result as WinResult, HSTRING};
 use windows::Foundation::{Metadata::ApiInformation, TypedEventHandler};
 use windows::Graphics::Capture::*;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -19,7 +24,7 @@ use windows::Graphics::SizeInt32;
 use windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONULL};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL};
 use windows::Win32::Media::MediaFoundation::{MFShutdown, MFStartup, MFSTARTUP_FULL, MF_VERSION};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS};
@@ -62,7 +67,7 @@ pub fn say(line: &str) {
 }
 
 /// Seconds of the clock that captured frames are stamped with
-fn now() -> f64 {
+pub fn now() -> f64 {
     let (mut count, mut frequency) = (0i64, 0i64);
     unsafe {
         let _ = QueryPerformanceCounter(&mut count);
@@ -71,18 +76,18 @@ fn now() -> f64 {
     count as f64 / frequency.max(1) as f64
 }
 /// Milliseconds since 1970, like Date.now()
-fn wall() -> f64 {
+pub fn wall() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
 }
 
-enum Event {
+pub enum Event {
     Frame,
     Closed,
     Command(String, Option<f64>),
     InputClosed,
 }
 
-enum Target {
+pub enum Target {
     Point(i32, i32),
     Monitor(isize),
     Window(isize),
@@ -94,26 +99,59 @@ struct Options {
     wait: bool,
 }
 
-fn options(args: &[String]) -> Res<Options> {
-    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
-    let bad = |text: &str| Fail("arguments", text.to_string());
+fn has(args: &[String], name: &str) -> bool {
+    args.iter().any(|a| a == name)
+}
+fn value(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+}
+fn bad(text: &str) -> Fail {
+    Fail("arguments", text.to_string())
+}
+
+/// <width>x<height>
+fn size(args: &[String], name: &str) -> Res<Option<(u32, u32)>> {
+    if !has(args, name) {
+        return Ok(None);
+    }
+    let given = value(args, name).and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
+    given.filter(|(w, h)| *w > 0 && *h > 0).map(Some).ok_or_else(|| bad(&format!("{name} must be <width>x<height>")))
+}
+fn exclude(args: &[String]) -> Option<u32> {
+    value(args, "--exclude-pid").and_then(|v| v.parse().ok())
+}
+
+fn target(args: &[String]) -> Res<Target> {
     let number = |s: &str| s.trim().parse::<isize>().map_err(|_| bad("The screen or window must be a number"));
-    let target = match (value("--window"), value("--display")) {
+    Ok(match (value(args, "--window"), value(args, "--display")) {
         (Some(id), None) => Target::Window(number(&id)?),
         (None, Some(id)) => match id.split_once(',') {
             Some((x, y)) => Target::Point(number(x)? as i32, number(y)? as i32),
             None => Target::Monitor(number(&id)?),
         },
         _ => return Err(bad("Give one of --display and --window")),
-    };
-    let fps = value("--fps").map_or(Ok(60), |v| v.parse()).map_err(|_| bad("--fps must be a number"))?;
+    })
+}
+
+fn options(args: &[String]) -> Res<Options> {
+    let target = target(args)?;
+    let fps = value(args, "--fps").map_or(Ok(60), |v| v.parse()).map_err(|_| bad("--fps must be a number"))?;
     if !(1..=120).contains(&fps) {
         return Err(bad("--fps must be 1 to 120"));
     }
-    Ok(Options { target, fps, output: value("--output").ok_or_else(|| bad("--output is missing"))?, wait: args.iter().any(|a| a == "--wait") })
+    Ok(Options { target, fps, output: value(args, "--output").ok_or_else(|| bad("--output is missing"))?, wait: has(args, "--wait") })
 }
 
-fn find(target: &Target) -> Res<GraphicsCaptureItem> {
+/// The screen itself, or the one that shows most of the window
+fn monitor(target: &Target) -> HMONITOR {
+    match *target {
+        Target::Point(x, y) => unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) },
+        Target::Monitor(id) => HMONITOR(id as _),
+        Target::Window(id) => unsafe { MonitorFromWindow(HWND(id as _), MONITOR_DEFAULTTONEAREST) },
+    }
+}
+
+pub fn find(target: &Target) -> Res<GraphicsCaptureItem> {
     let interop: IGraphicsCaptureItemInterop = windows::core::factory::<GraphicsCaptureItem, _>().code("unsupported", "Screen capture is missing")?;
     unsafe {
         match *target {
@@ -128,10 +166,7 @@ fn find(target: &Target) -> Res<GraphicsCaptureItem> {
                 interop.CreateForWindow(window).code("not-found", "The window can't be captured")
             }
             Target::Monitor(_) | Target::Point(..) => {
-                let monitor = match *target {
-                    Target::Point(x, y) => MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL),
-                    Target::Monitor(id) | Target::Window(id) => HMONITOR(id as _),
-                };
+                let monitor = monitor(target);
                 let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
                 if !GetMonitorInfoW(monitor, &mut info).as_bool() {
                     return Err(Fail("not-found", "The screen was not found".into()));
@@ -142,7 +177,7 @@ fn find(target: &Target) -> Res<GraphicsCaptureItem> {
     }
 }
 
-fn read_commands(to: Sender<Event>) {
+pub fn read_commands(to: Sender<Event>) {
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
@@ -189,12 +224,51 @@ impl Recorder {
     }
 }
 
-fn record(o: Options) -> Res<()> {
-    let property = |class, name| ApiInformation::IsPropertyPresent(class, name).unwrap_or(false);
-    let session_class = h!("Windows.Graphics.Capture.GraphicsCaptureSession");
-    if !GraphicsCaptureSession::IsSupported().unwrap_or(false) || !property(session_class, h!("IsCursorCaptureEnabled")) {
+pub const PIXELS: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
+
+pub fn at_least_one(s: SizeInt32) -> SizeInt32 {
+    SizeInt32 { Width: s.Width.max(1), Height: s.Height.max(1) }
+}
+
+fn has_property(name: &HSTRING) -> bool {
+    ApiInformation::IsPropertyPresent(h!("Windows.Graphics.Capture.GraphicsCaptureSession"), name).unwrap_or(false)
+}
+fn supported() -> Res<()> {
+    if !GraphicsCaptureSession::IsSupported().unwrap_or(false) || !has_property(h!("IsCursorCaptureEnabled")) {
         return Err(Fail("unsupported", "Leaving out the pointer needs Windows 10 version 2004 or newer".into()));
     }
+    Ok(())
+}
+
+/// Leaves out the pointer, and the yellow frame where Windows allows it. That one is around the picture, not in the way, so a refusal is fine.
+pub fn prepare(session: &GraphicsCaptureSession) -> Res<()> {
+    static FRAMELESS: OnceLock<bool> = OnceLock::new();
+    session.SetIsCursorCaptureEnabled(false).code("unsupported", "The pointer can't be left out")?;
+    let allowed = FRAMELESS.get_or_init(|| {
+        has_property(h!("IsBorderRequired"))
+            && GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).and_then(|a| a.join()) == Ok(AppCapabilityAccessStatus::Allowed)
+    });
+    if *allowed {
+        let _ = session.SetIsBorderRequired(false);
+    }
+    Ok(())
+}
+
+fn still(args: &[String]) -> Res<()> {
+    let target = target(args)?;
+    let max = size(args, "--max")?;
+    let output = value(args, "--output").ok_or_else(|| bad("--output is missing"))?;
+    supported()?;
+    let camera = Camera::new().code("capture", "The graphics card can't be used")?;
+    let picture = camera.take(&target, Duration::from_secs(5))?;
+    let (file, width, height) = camera.encode(&picture, max, &PNG).code("encoder", "The picture could not be saved")?;
+    std::fs::write(&output, file).map_err(|e| Fail("write", format!("The picture could not be written: {e}")))?;
+    say(&format!(r#"{{"type":"still","width":{width},"height":{height},"scale":{}}}"#, list::scale(monitor(&target))));
+    Ok(())
+}
+
+fn record(o: Options) -> Res<()> {
+    supported()?;
     unsafe {
         let _ = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
         MFStartup(MF_VERSION, MFSTARTUP_FULL).code("encoder", "Media Foundation did not start")?;
@@ -205,9 +279,7 @@ fn record(o: Options) -> Res<()> {
     read_commands(to.clone());
 
     let mut size = item.Size().code("capture", "The size is unknown")?;
-    let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
-    let at_least_one = |s: SizeInt32| SizeInt32 { Width: s.Width.max(1), Height: s.Height.max(1) };
-    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, format, 3, at_least_one(size)).code("capture", "Capture could not be prepared")?;
+    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, PIXELS, 3, at_least_one(size)).code("capture", "Capture could not be prepared")?;
     let send = to.clone();
     pool.FrameArrived(&TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new(move |_, _| {
         let _ = send.send(Event::Frame);
@@ -221,14 +293,7 @@ fn record(o: Options) -> Res<()> {
     }))
     .code("capture", "Capture could not be prepared")?;
     let session = pool.CreateCaptureSession(&item).code("capture", "Capture could not be prepared")?;
-    session.SetIsCursorCaptureEnabled(false).code("unsupported", "The pointer can't be left out")?;
-    // Without the yellow frame where Windows allows it. It is around the picture, not in the way, so a refusal is fine.
-    if property(session_class, h!("IsBorderRequired")) {
-        let allowed = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).and_then(|a| a.join());
-        if allowed == Ok(AppCapabilityAccessStatus::Allowed) {
-            let _ = session.SetIsBorderRequired(false);
-        }
-    }
+    prepare(&session)?;
     session.StartCapture().code("capture", "Capture did not start")?;
 
     let mut recorder: Option<Recorder> = None;
@@ -274,7 +339,7 @@ fn record(o: Options) -> Res<()> {
                 let _ = frame.Close();
                 if content != size && content.Width > 0 && content.Height > 0 {
                     size = content;
-                    pool.Recreate(&gpu.winrt, format, 3, size).code("capture", "The new size could not be used")?;
+                    pool.Recreate(&gpu.winrt, PIXELS, 3, size).code("capture", "The new size could not be used")?;
                 }
                 match &mut recorder {
                     Some(r) => {
@@ -348,17 +413,25 @@ fn main() {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
         let _ = windows::Win32::System::Threading::SetThreadDescription(windows::Win32::System::Threading::GetCurrentThread(), w!("screen-capture"));
     }
-    let result = if args.iter().any(|a| a == "--list") {
-        let without = args.iter().position(|a| a == "--exclude-pid").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok());
-        list::print(without);
-        Ok(())
+    let sound = has(&args, "--sound");
+    let result = if has(&args, "--list") {
+        size(&args, "--thumbnails").map(|thumbnails| list::print(exclude(&args), thumbnails))
+    } else if has(&args, "--still") {
+        still(&args)
+    } else if sound {
+        sound::record(exclude(&args))
     } else {
         options(&args).and_then(record)
     };
     let code = match result {
         Ok(()) => 0,
         Err(Fail(code, message)) => {
-            say(&format!(r#"{{"type":"error","code":"{code}","message":{}}}"#, quote(&message)));
+            let line = format!(r#"{{"type":"error","code":"{code}","message":{}}}"#, quote(&message));
+            if sound {
+                eprintln!("{line}");
+            } else {
+                say(&line);
+            }
             1
         }
     };
@@ -369,4 +442,17 @@ fn main() {
     }
     // The thread that reads commands may still be waiting for input.
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reads_sizes() {
+        let read = |text: &str| size(&["--max".to_string(), text.to_string()], "--max").ok();
+        assert_eq!(read("480x300"), Some(Some((480, 300))));
+        assert_eq!((read("480"), read("0x300"), read("ax3")), (None, None, None));
+        assert_eq!(size(&["--max".to_string()], "--max").ok(), None);
+        assert_eq!(size(&[], "--max").ok(), Some(None));
+    }
 }
