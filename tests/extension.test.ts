@@ -112,7 +112,7 @@ describe('setting up browsers', () => {
   const plain = (text: string): string => text.replaceAll('\\', '/')
   it('knows their places', () => {
     expect(plain(browsers('darwin', '/Users/a', {})[0].at)).toBe('/Users/a/Library/Application Support/Google/Chrome')
-    expect(plain(browsers('linux', '/home/a', {})[2].at).toBe('/home/a/.config/BraveSoftware/Brave-Browser')
+    expect(plain(browsers('linux', '/home/a', {})[2].at)).toBe('/home/a/.config/BraveSoftware/Brave-Browser')
     expect(browsers('win32', 'C:\\', {})[1].at).toBe('HKCU\\Software\\Microsoft\\Edge')
   })
   it('quotes the paths it starts', () => {
