@@ -33,7 +33,7 @@ const does = {
 const server = createServer((line) => {
   lines.add(line)
   line.on('close', () => lines.delete(line)).on('error', () => {})
-  createInterface({ input: line }).on('line', async (text) => {
+  createInterface({ input: line }).on('error', () => {}).on('line', async (text) => {
     const { id, do: what, ...rest } = JSON.parse(text)
     try {
       line.write(`${JSON.stringify({ id, v: await does[what](rest) })}\n`)
