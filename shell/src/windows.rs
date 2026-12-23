@@ -60,6 +60,10 @@ pub fn create(app: &AppHandle, shell: &Arc<Shell>, a: &Value) -> Result<(), Stri
                 told.tell("window", json!({ "w": name, "event": "loaded" }));
             }
         });
+    // A test keeps what pages remember in its own folder, away from the person's app. On a Mac it is forgotten instead.
+    if let Some(data) = std::env::var_os("SAYREEL_DATA") {
+        b = if cfg!(target_os = "macos") { b.incognito(true) } else { b.data_directory(std::path::Path::new(&data).join("web")) };
+    }
     #[cfg(not(target_os = "linux"))]
     if !o["webPreferences"]["backgroundThrottling"].as_bool().unwrap_or(true) {
         b = b.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
