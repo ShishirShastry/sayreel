@@ -45,6 +45,10 @@ describe('what a translation may not lose', () => {
     expect(doubt('Anna will send it.', 'Anna ಅದನ್ನು ಕಳುಹಿಸುತ್ತಾರೆ.', o)).toBeNull()
     expect(doubt('Ask Anna.', 'Anna ಅವರನ್ನು ಕೇಳಿ.', o)).toBeNull()
   })
+  it('sees a sentence that stayed in English beside a translated one', () => {
+    expect(doubt('Good morning Ben and Priya. Today we plan the release.', 'Good morning Ben and Priya. ಇಂದು ನಾವು ಬಿಡುಗಡೆಯನ್ನು ಯೋಜಿಸುತ್ತೇವೆ.', { to: 'kn', from: 'en' })).toMatch(/not be translated/)
+    expect(doubt('Good morning Ben and Priya. Today we plan the release.', 'ಶುಭೋದಯ Ben ಮತ್ತು Priya. ಇಂದು ನಾವು ಬಿಡುಗಡೆಯನ್ನು ಯೋಜಿಸುತ್ತೇವೆ.', { to: 'kn', from: 'en', names: ['Ben', 'Priya'] })).toBeNull()
+  })
   it('gives the words for limits', () => {
     expect(limitWords('Files over 40 MB fail, and at least 3 did.', 'en', 'kn').map((l) => l.said)).toEqual(['over', 'at least'])
     expect(limitWords('Over the weekend', 'en', 'kn')).toEqual([])

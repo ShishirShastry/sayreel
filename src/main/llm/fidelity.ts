@@ -130,9 +130,13 @@ export function doubt(source: string, result: string, o: { to: string; from?: st
   const terms = (o.dictionary ?? []).filter((t) => t.trim() && ` ${flat(source)} `.includes(` ${flat(t)} `))
   let rest = text
   for (const t of [...terms, ...(BLOCKS[o.to] ? peopleIn(source, o.names) : [])]) rest = rest.replaceAll(t, ' ')
-  const letters = count(rest, /\p{L}/gu)
+  // Vowel signs are marks, not letters. They belong to a script as well, so both sides count them.
+  const letters = count(rest, /[\p{L}\p{M}]/gu)
   const right = count(rest, scriptOf(o.to))
   if (letters > 3 && right < letters * (scriptOf(o.to) === LATIN ? 0.8 : allWords(source).length > 3 ? 0.45 : 0) && !same) return 'Part of it may not be translated.'
+
+  // Three English words in a row, not all of them written like a name: a sentence was left as it was.
+  if (BLOCKS[o.to] && !same && (rest.match(/\p{Script=Latin}+(?:[\s,'’-]+\p{Script=Latin}+){2,}/gu) ?? []).some((run) => /(?<!\p{L})\p{Ll}{2,}/u.test(run))) return 'Part of it may not be translated.'
 
   // Small models sometimes slip into another alphabet in the middle of a word.
   if ([...text.matchAll(/\p{L}/gu)].some(([c]) => !count(c, scriptOf(o.to)) && !count(c, LATIN) && !source.includes(c))) return 'Some letters are from another alphabet.'
