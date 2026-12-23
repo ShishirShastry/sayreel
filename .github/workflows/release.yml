@@ -5,11 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       publish: { type: boolean, default: false, description: Publish the files }
+      from_run: { type: string, default: '', description: "Take the files of this earlier run, when one system is still missing" }
 permissions:
   contents: read
 concurrency: { group: release }
 jobs:
   build:
+    if: inputs.from_run == ''
     strategy:
       matrix:
         include:
@@ -61,14 +63,15 @@ jobs:
         with: { name: "${{ matrix.system }}", path: files, if-no-files-found: error }
   publish:
     needs: build
-    if: inputs.publish
+    if: ${{ !cancelled() && inputs.publish && (inputs.from_run != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, merge-multiple: true, run-id: "${{ inputs.from_run || github.run_id }}", github-token: "${{ github.token }}" }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           version=$(node -p 'require("./package.json").version')
