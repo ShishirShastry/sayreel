@@ -7,7 +7,7 @@ import type { Context } from '../src/main/context'
 import { Dictation } from '../src/main/dictation/session'
 import { TooLong } from '../src/main/llm/client'
 import { mendDay } from '../src/main/llm/days'
-import { doubt, numbers } from '../src/main/llm/fidelity'
+import { doubt, limitWords, mendNumbers, numbers, peopleIn } from '../src/main/llm/fidelity'
 import type { Task } from '../src/main/llm/protocol'
 import { createText } from '../src/main/llm/service'
 import { cut } from '../src/main/llm/translate'
@@ -30,6 +30,24 @@ describe('what a translation may not lose', () => {
     expect(numbers('25 हज़ार, 2.5 लाख, 3 करोड़')).toEqual(numbers('25,000, 2,50,000, 3,00,00,000'))
     expect(numbers('1 ಲಕ್ಷ 25 ಸಾವಿರ ರೂಪಾಯಿ, 2 ಕೋಟಿಯ')).toEqual(['125000', '20000000'])
     expect(numbers('5 lakh rupees, 12 kilos')).toEqual(['500000', '12'])
+  })
+  it('writes thousands the way the language does', () => {
+    const said = 'It costs 3,500 euros, not 25,000 or 3.5.'
+    expect(mendNumbers(said, 'Cuesta 3,500 euros, no 25,000 ni 3,5.', 'en', 'es')).toBe('Cuesta 3500 euros, no 25\u202f000 ni 3,5.')
+    expect(mendNumbers(said, 'Es kostet 3,500 Euro, nicht 25,000 oder 3,5.', 'en', 'de')).toBe('Es kostet 3.500 Euro, nicht 25.000 oder 3,5.')
+    expect(mendNumbers(said, 'यह 3,500 है', 'en', 'hi')).toBe('यह 3,500 है')
+    expect(numbers('25\u202f000 y 3500')).toEqual(['25000', '3500'])
+  })
+  it('keeps names in their own letters in the languages of India', () => {
+    const o = { to: 'kn', from: 'en', names: ['Anna Berg', 'Me', 'Speaker 2'] }
+    expect(peopleIn('Anna and Annabel, tell me', o.names)).toEqual(['Anna'])
+    expect(doubt('Anna will send it.', 'ಅಣ್ಣ ಅದನ್ನು ಕಳುಹಿಸುತ್ತಾನೆ.', o)).toMatch(/Anna/)
+    expect(doubt('Anna will send it.', 'Anna ಅದನ್ನು ಕಳುಹಿಸುತ್ತಾರೆ.', o)).toBeNull()
+    expect(doubt('Ask Anna.', 'Anna ಅವರನ್ನು ಕೇಳಿ.', o)).toBeNull()
+  })
+  it('gives the words for limits', () => {
+    expect(limitWords('Files over 40 MB fail, and at least 3 did.', 'en', 'kn').map((l) => l.said)).toEqual(['over', 'at least'])
+    expect(limitWords('Over the weekend', 'en', 'kn')).toEqual([])
   })
   it('puts the right day in only when one thing can be meant', () => {
     expect(mendDay('Send it on Wednesday morning.', 'ಮಂಗಳವಾರದ ಬೆಳಿಗ್ಗೆ ಕಳುಹಿಸಿ.', 'en', 'kn')).toBe('ಬುಧವಾರದ ಬೆಳಿಗ್ಗೆ ಕಳುಹಿಸಿ.')

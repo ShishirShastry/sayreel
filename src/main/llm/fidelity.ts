@@ -74,6 +74,28 @@ const LIMITS: { said: RegExp; written: Record<string, RegExp>; lost: string }[] 
   { said: /\b(?:over|above|more than|at least) [^\p{L}]?\d/iu, written: { hi: /अधिक|ज\u093c?्यादा|ऊपर|कम से कम|पार/, kn: /ಗಿಂತ|ಹೆಚ್ಚ|ಮೀರ|ಮೇಲ|ಕನಿಷ್ಠ/ }, lost: 'The limit (“over”) may be missing.' },
   { said: /\b(?:under|below|less than|at most) [^\p{L}]?\d/iu, written: { hi: /कम|नीचे|अधिकतम|ज\u093c?्यादा से/, kn: /ಗಿಂತ|ಕಡಿಮೆ|ಒಳಗ|ಗರಿಷ್ಠ/ }, lost: 'The limit (“under”) may be missing.' }
 ]
+const BOUNDS: { said: RegExp; hi: string; kn: string }[] = [
+  { said: /\b(?:over|above|more than) (?=[^\p{L}]?\d)/iu, hi: 'से ज़्यादा', kn: 'ಗಿಂತ ಹೆಚ್ಚು' },
+  { said: /\b(?:under|below|less than) (?=[^\p{L}]?\d)/iu, hi: 'से कम', kn: 'ಗಿಂತ ಕಡಿಮೆ' },
+  { said: /\bat least (?=[^\p{L}]?\d)/iu, hi: 'कम से कम', kn: 'ಕನಿಷ್ಠ' },
+  { said: /\bat most (?=[^\p{L}]?\d)/iu, hi: 'ज़्यादा से ज़्यादा', kn: 'ಗರಿಷ್ಠ' }
+]
+/** The words for the limits a line sets ("over 40"), which small models tend to leave out */
+export const limitWords = (source: string, from: string | undefined, to: string): { said: string; write: string }[] =>
+  from !== 'en' || (to !== 'hi' && to !== 'kn') ? [] : BOUNDS.flatMap((b) => { const said = b.said.exec(source)?.[0].trim(); return said ? [{ said, write: b[to] }] : [] })
+
+/** "3,500" is three and a half in much of Europe. Spanish writes four digits together and longer numbers with a space. */
+const THOUSANDS: Record<string, string> = { de: '.', it: '.', pt: '.', nl: '.', id: '.', vi: '.', tr: '.', da: '.', fr: '\u202f', es: '\u202f', pl: '\u202f', cs: '\u202f', ru: '\u202f', uk: '\u202f', sv: '\u202f' }
+export function mendNumbers(source: string, text: string, from: string | undefined, to: string): string {
+  const sign = THOUSANDS[to]
+  if (from !== 'en' || !sign) return text
+  return text.replace(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d]|[.,]\d)/g, (n) => (!source.includes(n) ? n : n.replaceAll(',', to === 'es' && n.length === 5 ? '' : sign)))
+}
+
+/** First names of the speakers that a line mentions. "Me" and "Speaker 2" are none. */
+export const peopleIn = (source: string, names: string[] = []): string[] => [...new Set(names.map((n) => n.trim().split(/\s+/)[0]!))]
+  .filter((n) => n.length > 1 && /^\p{Lu}/u.test(n) && !/^(?:Me|Speaker|Others?)$/.test(n) && new RegExp(`(?<!\\p{L})${n.replace(/[^\p{L}\p{N}]/gu, '\\$&')}(?!\\p{L})`, 'u').test(source))
+
 /** First and last letter of the alphabets that need only one block of Unicode */
 const BLOCKS: Record<string, [string, string]> = { hi: ['0900', '097F'], mr: ['0900', '097F'], bn: ['0980', '09FF'], gu: ['0A80', '0AFF'], ta: ['0B80', '0BFF'], te: ['0C00', '0C7F'], kn: ['0C80', '0CFF'], ml: ['0D00', '0D7F'] }
 /** For languages of India: a grammar without the letters of any third alphabet. Small models mix them up in the middle of a word. */
@@ -107,7 +129,7 @@ export function doubt(source: string, result: string, o: { to: string; from?: st
   // Names and terms may stay in their own letters.
   const terms = (o.dictionary ?? []).filter((t) => t.trim() && ` ${flat(source)} `.includes(` ${flat(t)} `))
   let rest = text
-  for (const t of terms) rest = rest.replaceAll(t, ' ')
+  for (const t of [...terms, ...(BLOCKS[o.to] ? peopleIn(source, o.names) : [])]) rest = rest.replaceAll(t, ' ')
   const letters = count(rest, /\p{L}/gu)
   const right = count(rest, scriptOf(o.to))
   if (letters > 3 && right < letters * (scriptOf(o.to) === LATIN ? 0.8 : allWords(source).length > 3 ? 0.45 : 0) && !same) return 'Part of it may not be translated.'
@@ -132,6 +154,8 @@ export function doubt(source: string, result: string, o: { to: string; from?: st
 
   for (const t of terms) if (!text.toLowerCase().includes(t.toLowerCase().trim())) return `“${t}” is missing or written differently.`
   for (const link of source.match(/\b[\w.+-]+@[\w-]+\.[\w.]+\b|https?:\/\/[^\s,]+/g) ?? []) if (!text.includes(link.replace(/[.?!]$/, ''))) return `“${link}” is missing or different.`
+  // In the languages of India names keep the letters they have beside the lines: written by sound, Anna is also Kannada for "elder brother".
+  if (BLOCKS[o.to]) for (const n of peopleIn(source, o.names)) if (!text.includes(n)) return `The name “${n}” is missing or written differently.`
   if (scriptOf(o.to) === LATIN) {
     for (const n of (o.names ?? []).map((x) => x.trim().split(/\s+/)[0]!)) {
       if (n.length > 2 && /^\p{Script=Latin}+$/u.test(n) && !/^(?:Me|Speaker|Others?)$/.test(n) && new RegExp(`(?<!\\p{L})${n}(?!\\p{L})`, 'u').test(source) && !flat(text).includes(flat(n).slice(0, -1))) return `The name “${n}” is missing.`
