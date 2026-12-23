@@ -4,9 +4,10 @@ Meeting notes, dictation and screen videos in one free desktop app for Windows, 
 
 **Early development.** There is no release yet. It has been tried on Linux; macOS and Windows are being tested.
 
-- **Meetings:** records your microphone and your computer's sound, without a bot in the call. Live transcript, speakers, summary, action items, search and export.
+- **Meetings:** records your microphone and your computer's sound, without a bot in the call. Live transcript, speakers, summary, action items, translation, search, and export to Word and other formats.
 - **Dictation:** speak in any app and tidy text appears at your cursor.
 - **Screen videos:** records your screen, camera and sound, zooms in on clicks, and adds backgrounds, captions and cuts in a simple editor.
+- **Screenshots:** an area, a window or the whole screen, with arrows, text, blur and backgrounds.
 
 Tell people before you record them. In many places the law requires it.
 

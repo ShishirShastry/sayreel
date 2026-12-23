@@ -6,7 +6,7 @@ import { mediaUrl } from '@shared/api'
 import type { Meeting } from '@shared/types'
 import type { Context, Register } from '../context'
 import { CallWatch, look, type Call, type CallApp } from './detect'
-import { exportMeeting, fileName, forClipboard } from './export'
+import { exportMeeting, fileName, forClipboard, toDocx } from './export'
 import { Processor } from './process'
 import { CaptureWindow, PARTS, Recording } from './recording'
 import { MeetingStore, removeQuietly } from './store'
@@ -215,23 +215,33 @@ export const register: Register = async (ctx) => {
   })
 
   // ---------- Export ----------
-  ctx.handle('meetings:export', async (id, format, words) => {
-    const m = store.get(id)
-    const audio = m.audioFile && join(store.folder(id), m.audioFile)
-    if (format === 'wav' && (!audio || !existsSync(audio))) throw new Error('The sound of this meeting was not kept.')
-    const content = format === 'wav' ? null : exportMeeting(m, format, words)
-    const options = { defaultPath: join(app.getPath('documents'), `${fileName(m.title)}.${format}`), filters: [{ name: format.toUpperCase(), extensions: [format] }] }
+  const save = async (name: string, format: string, write: (path: string) => Promise<void>): Promise<string | null> => {
+    const options = { defaultPath: join(app.getPath('documents'), `${name}.${format}`), filters: [{ name: format.toUpperCase(), extensions: [format] }] }
     const main = ctx.getWindow('main')
     const { filePath } = await (main ? dialog.showSaveDialog(main, options) : dialog.showSaveDialog(options))
     if (!filePath) return null
     try {
-      if (content === null) await copyFile(audio as string, filePath)
-      else await writeFile(filePath, content)
+      await write(filePath)
     } catch (error) {
       console.error('Export failed:', error)
       throw new Error('The file could not be saved there. Pick another folder.')
     }
     return filePath
+  }
+  ctx.handle('meetings:export', async (id, format, words) => {
+    const m = store.get(id)
+    const audio = m.audioFile && join(store.folder(id), m.audioFile)
+    if (format === 'wav') {
+      if (!audio || !existsSync(audio)) throw new Error('The sound of this meeting was not kept.')
+      return save(fileName(m.title), format, (path) => copyFile(audio, path))
+    }
+    const content = exportMeeting(m, format, words)
+    return save(fileName(m.title), format, (path) => writeFile(path, content))
+  })
+  ctx.handle('meetings:exportAll', async () => {
+    const meetings = store.ids('ready').map((id) => store.get(id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    if (!meetings.length) throw new Error('There are no finished meetings yet.')
+    return save('All meetings', 'docx', (path) => writeFile(path, toDocx(meetings)))
   })
   ctx.handle('meetings:copy', async (id, what, words) => {
     const { text, html } = forClipboard(store.get(id), what, words)

@@ -9,7 +9,7 @@ import { defaultSettings } from '@shared/defaults'
 
 vi.mock('electron', () => ({ app: { commandLine: { getSwitchValue: () => '', appendSwitch: () => {} } }, powerSaveBlocker: { start: () => 1, stop: () => {}, isStarted: () => false }, systemPreferences: {} }))
 import { CallWatch, fromMac, fromPactl, fromPipewire, fromWindows, type Call } from '../src/main/meetings/detect'
-import { exportMeeting, fileName, forClipboard } from '../src/main/meetings/export'
+import { exportMeeting, fileName, forClipboard, toDocx } from '../src/main/meetings/export'
 import { isEcho, mergeStreams, nameVoices } from '../src/main/meetings/segments'
 import { MeetingStore } from '../src/main/meetings/store'
 import { mixToStereo, readChannel, WavWriter, wavInfo } from '../src/main/meetings/wav'
@@ -143,6 +143,15 @@ for n in z.namelist(): d.parseString(z.read(n))
 print(z.read('word/document.xml').decode())`, file]).toString()
     expect(out).toContain('Ben &lt;b&gt;')
     expect(out).toContain('Heading1')
+  })
+  it('puts every conversation into one Word file, in full', () => {
+    const file = join(folder(), 'all.docx')
+    writeFileSync(file, toDocx([meeting, { ...meeting, title: 'Second meeting' }]))
+    const out = execFileSync('python3', ['-I', '-c', 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode())', file]).toString()
+    expect(out.match(/pageBreakBefore/g)).toHaveLength(2)
+    expect(out).toContain('Second meeting')
+    const escaped = (t: string): string => t.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    for (const s of meeting.transcript.segments) expect(out.split(escaped(s.text)).length).toBeGreaterThan(2)
   })
 })
 

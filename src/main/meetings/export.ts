@@ -4,7 +4,7 @@ import type { Meeting, Segment, TranslatedLine } from '@shared/types'
 
 // ---------- Pieces ----------
 interface Run { text: string; bold?: boolean; italic?: boolean }
-interface Block { kind: 'title' | 'h1' | 'h2' | 'h3' | 'p' | 'bullet' | 'number' | 'todo'; runs: Run[]; depth?: number; done?: boolean; mark?: string }
+interface Block { kind: 'title' | 'h1' | 'h2' | 'h3' | 'p' | 'bullet' | 'number' | 'todo'; runs: Run[]; depth?: number; done?: boolean; mark?: string; newPage?: boolean }
 
 const clock = (t: number): string => {
   const s = Math.max(0, Math.floor(t))
@@ -87,6 +87,15 @@ export function turns(m: Meeting): { at: number; name: string; text: string; oth
     } else out.push({ at: s.start, name: speakerName(m, s.speaker), text: s.text.trim(), other, key: s.speaker, end: s.end })
   }
   return out.map(({ at, name, text, other }) => ({ at, name, text, ...(other ? { other } : {}) }))
+}
+
+/** One heading higher, so that each meeting is a chapter in a file with many */
+const lower: Partial<Record<Block['kind'], Block['kind']>> = { title: 'h1', h1: 'h2', h2: 'h3' }
+function documentOfAll(meetings: Meeting[], words: Words): Block[] {
+  return [
+    { kind: 'title', runs: [{ text: `Meetings (${meetings.length})` }] },
+    ...meetings.flatMap((m) => document(m, words).map((b) => ({ ...b, kind: lower[b.kind] ?? b.kind, newPage: b.kind === 'title' })))
+  ]
 }
 
 function document(m: Meeting, words: Words = 'original'): Block[] {
@@ -261,11 +270,13 @@ export function zip(files: Record<string, string | Buffer>): Buffer {
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
-export function toDocx(m: Meeting, words: Words = 'original'): Buffer {
-  const body = document(m, words).map((b) => {
+/** Several meetings go into one file, each on a new page */
+export function toDocx(m: Meeting | Meeting[], words: Words = 'original'): Buffer {
+  const body = (Array.isArray(m) ? documentOfAll(m, words) : document(m, words)).map((b) => {
     const style = { title: 'Title', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', bullet: 'ListParagraph', number: 'ListParagraph', todo: 'ListParagraph', p: '' }[b.kind]
     const depth = b.depth ?? 0
     const props = (style ? `<w:pStyle w:val="${style}"/>` : '') +
+      (b.newPage ? '<w:pageBreakBefore/>' : '') +
       (b.kind === 'bullet' ? `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="1"/></w:numPr>` : '') +
       (b.kind === 'todo' || b.kind === 'number' ? `<w:ind w:left="${360 * (depth + 1)}" w:hanging="360"/>` : '')
     const runs = [...(b.kind === 'todo' ? [{ text: b.done ? '☑\t' : '☐\t' }] : b.kind === 'number' ? [{ text: `${b.mark}\t` }] : []), ...b.runs] as Run[]

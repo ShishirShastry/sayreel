@@ -62,7 +62,7 @@ export function Library() {
         for (const m of items) titles.current.set(m.id, m.title)
         setShown({ query, items })
         setError('')
-      }, (e: unknown) => !stale && setError(message(e)))
+      }, (e: unknown) => !stale && setError(`Your meetings could not be read. ${message(e)}`))
     }
     let timer = setTimeout(load, query ? 120 : 0)
     const off = on('meetings:changed', () => { clearTimeout(timer); timer = setTimeout(load, 150) })
@@ -109,7 +109,8 @@ export function Library() {
               <h1>Meetings</h1>
               <Menu label="More" items={[
                 { label: 'Import a file', icon: 'upload', onSelect: () => void importFile() },
-                { label: 'Ask all meetings', icon: 'sparkle', onSelect: () => setMode('ask') }
+                { label: 'Ask all meetings', icon: 'sparkle', onSelect: () => setMode('ask') },
+                { label: 'All conversations as a Word file', icon: 'download', onSelect: () => void invoke('meetings:exportAll').catch((e: unknown) => setError(message(e))) }
               ]} />
               {record}
             </header>
@@ -126,7 +127,7 @@ export function Library() {
                   <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Search everything that was said" aria-label="Search meetings" />
                   {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); search.current?.focus() }}><Icon name="close" /></button>}
                 </div>
-                {error && <p className="mt-bad">Your meetings could not be read. {error}</p>}
+                {error && <p className="mt-bad">{error}</p>}
                 {shown?.query.trim() && !shown.items.length && <p className="mt-nothing">No meeting mentions “{shown.query.trim()}”.</p>}
                 <div className="mt-days">
                   {days.map((d) => (

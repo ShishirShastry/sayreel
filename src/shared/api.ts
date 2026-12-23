@@ -74,6 +74,8 @@ export interface Requests {
   /** meetingId null asks across all meetings */
   'meetings:ask': (question: string, meetingId: string | null) => T.AskAnswer
   /** Opens a save dialog. Returns the path, or null when cancelled. words: which text, when there is a translation */
+  /** Every finished meeting with its whole conversation in one Word file, oldest first. Opens a save dialog. */
+  'meetings:exportAll': () => string | null
   'meetings:export': (id: string, format: 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav', words?: 'original' | 'translation' | 'both') => string | null
   'meetings:copy': (id: string, what: 'summary' | 'transcript' | 'actions', words?: 'original' | 'translation' | 'both') => void
 
