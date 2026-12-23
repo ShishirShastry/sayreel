@@ -8,11 +8,11 @@ export const startDownload = (m: ModelInfo): void => {
   // The one that is being fetched is the one to use, unless a working one is in use already.
   const { settings, models = [] } = useApp.getState()
   const key = m.kind === 'speech' ? 'speechModel' : 'textModel'
-  if (settings && !models.some((x) => x.id === settings[key] && x.state === 'ready')) void save({ [key]: m.id })
+  if (m.kind !== 'translation' && settings && !models.some((x) => x.id === settings[key] && x.state === 'ready')) void save({ [key]: m.id })
   invoke('models:download', m.id).catch(toastError)
 }
 
-export function ModelCard({ model, active, simple }: { model: ModelInfo; active: boolean; simple?: boolean }) {
+export function ModelCard({ model, active, simple, optional }: { model: ModelInfo; active: boolean; simple?: boolean; optional?: boolean }) {
   const { id, state, progress = 0 } = model
   const place = useApp((s) => s.storage?.models)
   const free = place?.next ? place.nextFree : place?.free ?? null
@@ -24,14 +24,14 @@ export function ModelCard({ model, active, simple }: { model: ModelInfo; active:
   return (
     <div className="model">
       <div className="model-text">
-        <h3>{model.name}{model.recommended && <span className="tag">Recommended</span>}</h3>
-        <p className="hint">{model.description}</p>
-        <p className="hint">{[waits ? `${size(model.sizeMB)} to download, needs ${bytes(need)} of space` : size(model.sizeMB), !simple && model.license].filter(Boolean).join(' · ')}</p>
+        <h3>{simple ? (model.kind === 'speech' ? 'Speech to text' : 'Better summaries') : model.name}{optional && <span className="tag">Optional</span>}{!simple && model.recommended && <span className="tag">Recommended</span>}</h3>
+        <p className="hint">{simple ? (model.kind === 'speech' ? `Needed for meetings and dictation. ${size(model.sizeMB)}` : `Written in its own words. ${size(model.sizeMB)}`) : model.description}</p>
+        {!simple && <p className="hint">{[waits ? `${size(model.sizeMB)} to download, needs ${bytes(need)} of space` : size(model.sizeMB), model.license].filter(Boolean).join(' · ')}</p>}
       </div>
       <div className="model-action">
         {state === 'ready' ? (
           simple ? <span className="state ok"><Icon name="check" size={16} />Ready</span> : <>
-            {active ? <span className="state ok"><Icon name="check" size={16} />In use</span> : <Button onClick={() => void save({ [model.kind === 'speech' ? 'speechModel' : 'textModel']: id })}>Use</Button>}
+            {active || model.kind === 'translation' ? <span className="state ok"><Icon name="check" size={16} />In use</span> : <Button onClick={() => void save({ [model.kind === 'speech' ? 'speechModel' : 'textModel']: id })}>Use</Button>}
             <Button kind="quiet" icon aria-label={`Remove ${model.name}`} title="Remove" onClick={() => void remove()}><Icon name="trash" /></Button>
           </>
         ) : state === 'downloading'
@@ -54,7 +54,7 @@ export function Models() {
       <section>
         <h2>{title}</h2>
         <p className="hint">{text}</p>
-        <div className="card">
+        <div className="rows">
           {list.length ? list.map((m) => <ModelCard key={m.id} model={m} active={m.id === (kind === 'speech' ? settings.speechModel : settings.textModel)} />) : <p className="hint">No models are offered in this version.</p>}
         </div>
       </section>
@@ -64,9 +64,10 @@ export function Models() {
     <>
       {group('speech', 'Speech', 'Turns speech into text. You need one of these.')}
       {group('text', 'Text', 'Writes summaries and answers questions about your meetings. Without one, summaries are made of picked sentences.')}
+      {group('translation', 'Translation', 'Optional. Without it, the text model translates.')}
       <section>
-        <h2>Where models are kept</h2>
-        <div className="card"><StorageRow area="models" /></div>
+        <h2>Where they are kept</h2>
+        <div className="rows"><StorageRow area="models" /></div>
       </section>
     </>
   )

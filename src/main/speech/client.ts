@@ -33,14 +33,14 @@ export class SpeechClient implements SpeechService {
   private leaving: Promise<unknown> = Promise.resolve()
   private loaded = ''
 
-  constructor(private readonly start: () => WorkerProcess, private readonly pick: (language?: string) => ModelFiles | null) {}
+  constructor(private readonly start: () => WorkerProcess, private readonly pick: (language?: string, live?: boolean) => ModelFiles | null) {}
 
   ready(): boolean {
     return !!this.pick()
   }
 
   async warmUp(): Promise<void> {
-    const model = this.pick()
+    const model = this.pick(undefined, true)
     if (!model) return
     await new Promise<void>((done, fail) => {
       const job = this.open({
@@ -87,7 +87,7 @@ export class SpeechClient implements SpeechService {
   }
 
   live(options: Parameters<SpeechService['live']>[0]): LiveSession {
-    const model = this.pick(options.language)
+    const model = this.pick(options.language, true)
     if (!model) throw new Error(NO_MODEL)
     return new Live(this, model, options)
   }

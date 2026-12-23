@@ -13,13 +13,13 @@ import { TranscriptTab } from './TranscriptTab'
 import { saveCaptions } from './exporting'
 
 const tabs: [Tab, string, IconName][] = [
-  ['look', 'Look', 'sparkle'], ['cursor', 'Cursor', 'edit'], ['camera', 'Camera', 'camera'], ['zoom', 'Zoom', 'zoomIn'],
+  ['look', 'Look', 'sparkle'], ['shape', 'Shape', 'crop'], ['cursor', 'Cursor', 'edit'], ['camera', 'Camera', 'camera'], ['zoom', 'Zoom', 'zoomIn'],
   ['sound', 'Sound', 'speaker'], ['captions', 'Captions', 'window'], ['transcript', 'Words', 'meetings']
 ]
 
 export function Inspector() {
   const { tab, selection } = useEditor()
-  const Panel = { look: Look, cursor: Cursor, camera: Camera, zoom: Zoom, sound: Sound, captions: Captions, transcript: TranscriptTab }[tab]
+  const Panel = { look: Look, shape: Shape, cursor: Cursor, camera: Camera, zoom: Zoom, sound: Sound, captions: Captions, transcript: TranscriptTab }[tab]
   // The words stay in place while one works on the timeline.
   const showSelection = selection && tab !== 'transcript'
   return (
@@ -35,7 +35,7 @@ export function Inspector() {
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length].focus()
       }}>
         {tabs.map(([id, name, icon]) => (
-          <button type="button" role="tab" key={id} aria-selected={!showSelection && tab === id} onClick={() => set({ tab: id, selection: null })}>{id === 'cursor' ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d="M6 4l12.500 7.500-5.700 1.200-3 5.300z" /></svg> : <Icon name={icon} size={20} />}{name}</button>
+          <button type="button" role="tab" key={id} aria-label={name} title={name} aria-selected={!showSelection && tab === id} onClick={() => set({ tab: id, selection: null })}>{id === 'cursor' ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d="M6 4l12.500 7.500-5.700 1.200-3 5.300z" /></svg> : <Icon name={icon} size={20} />}</button>
         ))}
       </div>
     </aside>
@@ -123,13 +123,6 @@ function Look() {
   const pickImage = (): void => void invoke('projects:addFile', p.id, 'image').then((file) => { if (file) editStyle({ background: { type: 'image', file, blur: 0 } }) }).catch(toastError)
   return (
     <>
-      <Presets />
-      <Section title="Format">
-        <div className="chips">
-          {(['source', '16:9', '9:16', '1:1', '4:3', '4:5'] as AspectRatio[]).map((a) => <button type="button" key={a} aria-pressed={s.aspect === a} onClick={() => editStyle({ aspect: a })}>{a === 'source' ? 'As recorded' : a}</button>)}
-        </div>
-        <Button onClick={() => set({ tool: { kind: 'crop' }, selection: null })}><Icon name="crop" size={16} />Crop the recording</Button>
-      </Section>
       <Section title="Background">
         <Segmented label="Background" value={bg.type} options={[['gradient', 'Gradient'], ['color', 'Colour'], ['image', 'Picture'], ['none', 'None']]} onChange={(type) => {
           if (type === bg.type) return
@@ -150,12 +143,28 @@ function Look() {
           </>
         )}
       </Section>
-      <Section title="Frame">
-        <Amount label="Space around" value={s.padding} max={0.3} step={0.005} onChange={(padding, key) => editStyle({ padding }, key)} />
-        <Amount label="Round corners" value={s.radius} max={0.1} step={0.002} text={(v) => percent(v * 10)} onChange={(radius, key) => editStyle({ radius }, key)} />
-        <Amount label="Shadow" value={s.shadow} onChange={(shadow, key) => editStyle({ shadow }, key)} />
-      </Section>
+      <div className="sect">
+        <Amount label="Padding" value={s.padding} max={0.3} step={0.005} onChange={(padding, key) => editStyle({ padding }, key)} />
+        <Amount label="Corners" value={s.radius} max={0.1} step={0.002} text={(v) => percent(v * 10)} onChange={(radius, key) => editStyle({ radius }, key)} />
+      </div>
+      <details className="more">
+        <summary>More</summary>
+        <Section title="Shadow"><Amount label="Strength" value={s.shadow} onChange={(shadow, key) => editStyle({ shadow }, key)} /></Section>
+        <Presets />
+      </details>
     </>
+  )
+}
+
+function Shape() {
+  const { aspect } = useProject().style
+  return (
+    <Section title="Shape">
+      <div className="chips">
+        {(['source', '16:9', '9:16', '1:1', '4:3', '4:5'] as AspectRatio[]).map((a) => <button type="button" key={a} aria-pressed={aspect === a} onClick={() => editStyle({ aspect: a })}>{a === 'source' ? 'As recorded' : a}</button>)}
+      </div>
+      <Button onClick={() => set({ tool: { kind: 'crop' }, selection: null })}><Icon name="crop" size={16} />Crop</Button>
+    </Section>
   )
 }
 

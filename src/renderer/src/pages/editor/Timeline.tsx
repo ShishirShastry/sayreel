@@ -114,7 +114,7 @@ export function Timeline({ view }: { view: Ref<TimelineView> }) {
       r.fillRect(Math.round(px), 14, 1, 8)
       for (let k = 1; k < 5; k++) r.fillRect(Math.round(px + (k * step * scale) / 5), 19, 1, 3)
       r.fillStyle = color('--ink-3')
-      r.fillText(step < 1 ? `${time(t)}.${Math.round((t % 1) * 10) % 10}` : time(t), px + 4, 10)
+      r.fillText(step < 1 ? `${time(t)}.${Math.round((t % 1) * 10) % 10}` : time(t), px + 8, 10)
     }
     r.fillStyle = color('--accent')
     for (const c of cursor.clicks) {
@@ -275,22 +275,19 @@ export function Timeline({ view }: { view: Ref<TimelineView> }) {
       </div>
     )
   })
-  const track = (type: RangeType, hint: string, empty: boolean, children: ReactNode) => (
+  // A track shows once it has something in it. The first one comes from the Add button or a key.
+  const track = (type: RangeType, hint: string, used: boolean, children: ReactNode) => used && (
     <div className="tl-track" onPointerDown={(e) => {
       if (e.button !== 0 || e.target !== e.currentTarget) return
       const at = E.clamp(outOf(e.clientX), 0, total)
       if (outOf(e.clientX) <= total) A.addRange(type, at)
     }} title={hint}>
-      {empty && <span className="tl-hint">{hint}</span>}
       {children}
     </div>
   )
 
   return (
     <div className="tl">
-      <div className="tl-names" aria-hidden="true">
-        <span className="ruler" /><span className="clips">Video</span><span>Zoom</span>{p.camera && <span>Camera</span>}<span>Mask</span>
-      </div>
       <div ref={scroller} className="tl-scroll" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
         <div className="tl-content" style={{ width: Math.max(width, x(total) + PAD) }}>
           <div className="tl-ruler" onPointerDown={scrub}><canvas ref={ruler} style={{ width, height: 22 }} /></div>
@@ -308,9 +305,9 @@ export function Timeline({ view }: { view: Ref<TimelineView> }) {
             })}
             <canvas ref={wave} className="tl-wave" style={{ width, height: 44 }} />
           </div>
-          {track('zoom', 'Click to add a zoom', !p.zooms.length, blocks('zoom', p.zooms, (z: { scale: number }) => `${z.scale.toFixed(1)}×`))}
-          {p.camera && track('layout', 'Click to change how the camera shows', !p.layouts.length, blocks('layout', p.layouts, (l: { layout: CameraLayout }) => layoutNames[l.layout]))}
-          {track('mask', 'Click to blur or highlight a part', !p.masks.length, blocks('mask', p.masks, (m: { kind: string }) => (m.kind === 'blur' ? 'Blur' : 'Highlight')))}
+          {track('zoom', 'Click to add a zoom', p.zooms.length > 0, blocks('zoom', p.zooms, (z: { scale: number }) => `Zoom ${z.scale.toFixed(1)}×`))}
+          {p.camera && track('layout', 'Click to change how the camera shows', p.layouts.length > 0, blocks('layout', p.layouts, (l: { layout: CameraLayout }) => layoutNames[l.layout]))}
+          {track('mask', 'Click to blur or highlight a part', p.masks.length > 0, blocks('mask', p.masks, (m: { kind: string }) => (m.kind === 'blur' ? 'Blur' : 'Highlight')))}
           <div ref={guide} className="tl-guide" />
           <div ref={head} className="tl-head"><i onPointerDown={scrub} /></div>
         </div>

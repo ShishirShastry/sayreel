@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toVideo } from '@/video/export/colours'
-import { avcLevel, fitSize } from '@/video/export/encoders'
+import { avcLevel, candidates, fitSize, hevcLevel } from '@/video/export/encoders'
 import { GifEncoder, lzw, makePalette } from '@/video/export/gif'
 import { exportShape } from '@/video/export/size'
 import type { VideoProject } from '@shared/types'
@@ -135,6 +135,14 @@ describe('Video', () => {
     expect(avcLevel({ width: 3840, height: 2160, fps: 30 }, 2e7)).toBe(0x33)
     expect(avcLevel({ width: 3840, height: 2160, fps: 60 }, 3e7)).toBe(0x34)
     expect(avcLevel({ width: 5120, height: 2160, fps: 30 }, 3e7)).toBeNull()
+  })
+
+  it('offers each kind of file only what belongs in it', () => {
+    const shape = { width: 3840, height: 2160, fps: 60 }
+    const kinds = (format: 'mp4' | 'hevc' | 'webm' | 'mov'): string => [...new Set(candidates(shape, 3e7, format).map((c) => c.codec))].sort().join(' ')
+    expect([kinds('mp4'), kinds('hevc'), kinds('webm'), kinds('mov')]).toEqual(['av1 avc vp9', 'hevc', 'av1 vp9', 'avc hevc'])
+    expect(candidates(shape, 3e7, 'mp4')[0].string).toBe('avc1.640034')
+    expect([hevcLevel({ ...shape, fps: 30 }), hevcLevel(shape), hevcLevel({ width: 1920, height: 1080, fps: 30 })]).toEqual([150, 153, 120])
   })
 
   it('shrinks very wide videos to what encoders accept and leaves others alone', () => {

@@ -4,7 +4,8 @@ export type ModelState = 'missing' | 'downloading' | 'ready' | 'error'
 
 export interface ModelInfo {
   id: string
-  kind: 'speech' | 'text'
+  /** 'translation': optional, only translates; without it the text model does */
+  kind: 'speech' | 'text' | 'translation'
   name: string
   description: string
   sizeMB: number
@@ -56,7 +57,19 @@ export interface Summary {
   createdAt: string
   /** 'model' = written by the local text model, 'basic' = picked sentences, no model installed */
   source: 'model' | 'basic'
+  /** Set when it was asked for in another language than was spoken */
+  language?: string
 }
+
+export interface TranslatedLine {
+  text: string
+  /** The words this was made from. When they were corrected since, the line is out of date. */
+  of: string
+  /** Something may be wrong or missing; says what */
+  check?: string
+}
+/** Segment id or action id -> line */
+export type Translation = Record<string, TranslatedLine>
 
 export interface Highlight {
   id: string
@@ -83,6 +96,10 @@ export interface Meeting {
   actions: ActionItem[]
   highlights: Highlight[]
   notes: string
+  /** By language code */
+  translations?: Record<string, Translation>
+  /** The translation that is shown */
+  translateTo?: string | null
   /** File names inside the meeting's folder */
   audioFile?: string
   videoFile?: string
@@ -328,6 +345,39 @@ export interface RecorderState {
   projectId?: string
 }
 
+// ---------- Screenshots ----------
+export type ShotKind = 'area' | 'window' | 'screen'
+export interface Shot {
+  id: string
+  /** The untouched picture, in the person's own folder */
+  file: string
+  name: string
+  createdAt: string
+  /** Physical pixels */
+  width: number
+  height: number
+  /** Physical pixels per screen point where it was taken */
+  scale: number
+}
+export type ShotListItem = Shot & { thumbnail: string; edited: boolean }
+/** What the picker shows: the screen as it was when the shortcut was pressed */
+export interface FrozenScreen {
+  kind: ShotKind
+  display: { id: string; bounds: Rect; scale: number }
+  width: number
+  height: number
+  /** Four bytes per pixel: blue, green, red, unused */
+  pixels: Uint8Array
+  /** Front to back, in screen points. Empty when this system does not tell. */
+  windows: { id: string; name: string; bounds: Rect }[]
+  /** Only filled when `windows` is empty: to choose from a list */
+  list: { id: string; name: string; thumbnail: string }[]
+}
+export type ShotPreview =
+  | { phase: 'countdown'; left: number }
+  | { phase: 'done'; id: string; thumbnail: string }
+  | { phase: 'error'; message: string }
+
 // ---------- Settings ----------
 export interface Settings {
   onboarded: boolean
@@ -350,10 +400,14 @@ export interface Settings {
     snippets: Snippet[]
     keepHistory: boolean
     useModel: boolean
+    /** Language code: speak in one language, write in this one. null = off. Needs a text model. */
+    translateTo: string | null
   }
   meetings: {
     detectCalls: boolean
     autoSummary: boolean
+    /** The language chosen last for a translation */
+    translateTo: string | null
     templateId: string
     templates: SummaryTemplate[]
     keepAudio: boolean
@@ -365,6 +419,15 @@ export interface Settings {
     countdown: number
     presets: StylePreset[]
     defaultPresetId: string | null
+  }
+  screenshots: {
+    /** Electron accelerators; empty = off */
+    shortcuts: Record<ShotKind, string>
+    /** null = Pictures/Sayreel */
+    folder: string | null
+    pointer: boolean
+    /** Seconds; for the button and the tray. Shortcuts take the picture at once. */
+    delay: number
   }
 }
 

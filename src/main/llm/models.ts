@@ -9,6 +9,8 @@ interface Entry extends Pick<ModelInfo, 'id' | 'name' | 'description' | 'license
   file: string
   url: string
   sha256?: string
+  /** Only translates */
+  translator?: boolean
 }
 
 export const catalog: Entry[] = [
@@ -24,6 +26,12 @@ export const catalog: Entry[] = [
     description: 'Smaller and faster, for computers with 8 GB of memory. Misses more details.',
     file: 'Qwen3.5-2B-Q4_K_M.gguf',
     url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf'
+  },
+  {
+    id: 'hy-mt3-7b', name: 'Hy-MT3 7B', translator: true, license: 'Apache 2.0', sizeMB: 5150,
+    description: 'Made only for translating, between 102 languages. More accurate, but slower. Best with 16 GB of memory.',
+    file: 'Hy-MT3-7B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf'
   }
 ]
 
@@ -38,12 +46,12 @@ export class TextModels implements ModelProvider {
   private path = (e: Entry): string => join(this.root, e.file)
 
   list(): ModelInfo[] {
-    return this.entries.map(({ file: _file, url: _url, sha256: _sha, ...e }, i) => {
+    return this.entries.map(({ file: _file, url: _url, sha256: _sha, translator, ...e }, i) => {
       const running = this.busy.get(e.id)
       const error = this.errors.get(e.id)
       const ready = !running && existsSync(this.path(this.entries[i]!))
       return {
-        ...e, kind: 'text',
+        ...e, kind: translator ? 'translation' : 'text',
         state: running ? 'downloading' : ready ? 'ready' : error ? 'error' : 'missing',
         ...(running ? { progress: running.progress } : {}),
         ...(error && !ready && !running ? { error } : {})
@@ -53,8 +61,14 @@ export class TextModels implements ModelProvider {
 
   /** Path of the chosen model, or of another installed one */
   pick(preferred: string): string | null {
-    const there = this.entries.filter((e) => existsSync(this.path(e)))
+    const there = this.entries.filter((e) => !e.translator && existsSync(this.path(e)))
     const e = there.find((x) => x.id === preferred) ?? there[0]
+    return e ? this.path(e) : null
+  }
+
+  /** The model made for translating, when it is there */
+  translator(): string | null {
+    const e = this.entries.find((x) => x.translator && existsSync(this.path(x)))
     return e ? this.path(e) : null
   }
 

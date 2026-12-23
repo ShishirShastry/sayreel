@@ -3,10 +3,12 @@ import type { Segment } from '@shared/types'
 /** Full paths of one installed model and its helpers */
 export interface ModelFiles {
   id: string
-  kind: 'parakeet' | 'whisper'
+  kind: 'parakeet' | 'whisper' | 'qwen' | 'cohere'
   encoder: string
   decoder: string
   joiner?: string
+  /** Qwen: the first part of the encoder */
+  frontend?: string
   tokens: string
   bpeVocab?: string
   vad: string
@@ -21,6 +23,8 @@ export interface JobOptions {
   language?: string
   dictionary: string[]
   diarize: boolean
+  /** The model finds the language of each stretch by itself */
+  byLanguage?: boolean
   speakers?: number
   /** Samples to come, for progress; 0 = unknown */
   total: number

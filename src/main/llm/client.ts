@@ -22,12 +22,12 @@ export class LlmClient {
   private nextJob = 1
   private idle: ReturnType<typeof setTimeout> | undefined
 
-  constructor(private readonly start: () => WorkerProcess, private readonly model: () => string | null, private readonly idleMs = IDLE_MS) {}
+  constructor(private readonly start: () => WorkerProcess, private readonly model: (use?: Task['use']) => string | null, private readonly idleMs = IDLE_MS) {}
 
   ready = (): boolean => !!this.model()
 
   async generate(task: Task, signal?: AbortSignal): Promise<string> {
-    const run = (): Promise<string> => this.request((job, model) => ({ type: 'generate', job, model, task }), signal)
+    const run = (): Promise<string> => this.request((job, model) => ({ type: 'generate', job, model, task }), signal, task.use)
     try {
       return await run()
     } catch (error) {
@@ -41,8 +41,8 @@ export class LlmClient {
     await this.request((job, model) => ({ type: 'load', job, model }))
   }
 
-  private request(message: (job: number, model: string) => ToWorker, signal?: AbortSignal): Promise<string> {
-    const model = this.model()
+  private request(message: (job: number, model: string) => ToWorker, signal?: AbortSignal, use?: Task['use']): Promise<string> {
+    const model = this.model(use)
     if (!model) return Promise.reject(new Error('No text model is installed yet. Download one in Settings.'))
     if (signal?.aborted) return Promise.reject(signal.reason)
     clearTimeout(this.idle)

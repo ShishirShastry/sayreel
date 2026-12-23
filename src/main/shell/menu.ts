@@ -22,7 +22,7 @@ export function setAppMenu(ctx: Context): void {
         { label: 'Home', accelerator: 'CommandOrControl+1', click: go('home') },
         { label: 'Meetings', accelerator: 'CommandOrControl+2', click: go('meetings') },
         { label: 'Dictation', accelerator: 'CommandOrControl+3', click: go('dictation') },
-        { label: 'Screen videos', accelerator: 'CommandOrControl+4', click: go('recorder') },
+        { label: 'Videos', accelerator: 'CommandOrControl+4', click: go('recorder') },
         { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' },
         ...(app.isPackaged ? [] : [{ role: 'reload' } as const, { role: 'toggleDevTools' } as const])
       ]

@@ -95,25 +95,25 @@ export function Popover({ anchor, onClose, label, children }: { anchor: Element;
 
 const size = (mb: number): string => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`)
 
-/** Says what a missing model means and downloads it. Shows nothing once one is there. */
+/** One quiet line that says what is missing and downloads it. Shows nothing once a model of this kind is there. */
 export function ModelOffer({ kind, models, children }: { kind: ModelInfo['kind']; models: ModelInfo[] | null; children: ReactNode }) {
   const all = models?.filter((m) => m.kind === kind) ?? []
   if (!all.length || all.some((m) => m.state === 'ready')) return null
   const model = all.find((m) => m.state === 'downloading') ?? all.find((m) => m.recommended) ?? all[0]
   const start = (): void => void invoke('models:download', model.id).catch(fail('The download did not start.'))
+  if (model.state === 'downloading') {
+    return (
+      <p className="mt-hint" role="status">
+        Downloading, {Math.round((model.progress ?? 0) * 100)}% of {size(model.sizeMB)} <Progress value={model.progress ?? 0} label={`Downloading ${model.name}`} />
+        <button type="button" className="mt-link" onClick={() => void invoke('models:cancel', model.id).catch(fail('The download could not be stopped.'))}>Cancel</button>
+      </p>
+    )
+  }
   return (
-    <div className="mt-offer">
-      <div className="mt-grow">{children}{model.state === 'error' && <p className="mt-bad">The download stopped. {model.error} Check your connection and try again.</p>}</div>
-      {model.state === 'downloading' ? (
-        <div className="mt-download">
-          <span className="hint">{model.name}, {Math.round((model.progress ?? 0) * 100)}% of {size(model.sizeMB)}</span>
-          <Progress value={model.progress ?? 0} label={`Downloading ${model.name}`} />
-          <Button kind="quiet" onClick={() => void invoke('models:cancel', model.id).catch(fail('The download could not be stopped.'))}>Cancel</Button>
-        </div>
-      ) : (
-        <Button onClick={start}>{model.state === 'error' ? 'Try again' : `Get the ${kind} model, ${size(model.sizeMB)}`}</Button>
-      )}
-    </div>
+    <p className={model.state === 'error' ? 'mt-hint mt-bad' : 'mt-hint'}>
+      {model.state === 'error' ? `The download stopped. ${model.error ?? ''}` : children}{' '}
+      <button type="button" className="mt-link" onClick={start}>{model.state === 'error' ? 'Try again' : `Download, ${size(model.sizeMB)}`}</button>
+    </p>
   )
 }
 
@@ -141,11 +141,11 @@ export function Ask({ id, titles, onJump, models, autoFocus }: {
     <section className="mt-ask" aria-label={id ? 'Ask this meeting' : 'Ask all meetings'}>
       {!count && (
         <div className="mt-ideas">
-          <p className="hint">{id ? 'Ask anything about this meeting.' : 'Ask across everything you have recorded.'} Answers point to where it was said, so you can check them.</p>
+          <p className="hint">Answers point to where it was said.</p>
           <div>{ideas.map((q) => <button type="button" key={q} onClick={() => send(q)}>{q}</button>)}</div>
         </div>
       )}
-      <ModelOffer kind="text" models={models}><p className="hint">Without a text model, answers are only passages found by their words.</p></ModelOffer>
+      <ModelOffer kind="text" models={models}>Without a text model you get matching passages.</ModelOffer>
       {asked?.map((a) => (
         <article key={a.id}>
           <h3 className="selectable">{a.question}</h3>
@@ -176,8 +176,8 @@ export function Ask({ id, titles, onJump, models, autoFocus }: {
   )
 }
 
-export const copy = (id: string, what: 'summary' | 'transcript' | 'actions', done: string): void =>
-  void invoke('meetings:copy', id, what).then(() => say({ text: done }), fail('Nothing was copied.'))
+export const copy = (id: string, what: 'summary' | 'transcript' | 'actions', done: string, words?: 'original' | 'both'): void =>
+  void invoke('meetings:copy', id, what, words).then(() => say({ text: done }), fail('Nothing was copied.'))
 
 export const typing = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))

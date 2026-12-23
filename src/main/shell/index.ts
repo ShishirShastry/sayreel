@@ -58,7 +58,7 @@ export interface ShellTools {
 }
 
 /** Paper or its dark counterpart, shown before the page is drawn. */
-export const windowColor = (): string => (nativeTheme.shouldUseDarkColors ? '#191816' : '#f6f5f2')
+export const windowColor = (): string => (nativeTheme.shouldUseDarkColors ? '#1b1a18' : '#fbf9f5')
 
 export function register(ctx: Context, { call, storage, onEmit }: ShellTools): void {
   ctx.handle('settings:get', () => ctx.settings.get())
@@ -132,7 +132,8 @@ export function register(ctx: Context, { call, storage, onEmit }: ShellTools): v
     screen: () => {
       if (state.recorder === 'idle') void ctx.showMain('recorder')
       else void call('recorder:stop').catch(failed('The recording did not stop properly'))
-    }
+    },
+    screenshot: (kind) => void call('screenshots:take', kind).catch(failed('The screenshot could not be taken'))
   })
   onEmit((event, payload) => {
     if (event === 'dictation:state') state.dictating = (payload as { phase: string }).phase === 'listening'

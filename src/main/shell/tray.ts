@@ -26,6 +26,7 @@ export interface TrayActions {
   dictation(): void
   meeting(): void
   screen(): void
+  screenshot(kind: 'area' | 'window' | 'screen'): void
 }
 
 /** Returns a function that shows a new state, or null when this desktop has no tray. */
@@ -44,7 +45,7 @@ export function createTray(ctx: Context, actions: TrayActions): ((state: TraySta
   let last = ''
   const show = (state: TrayState): void => {
     const shortcuts = ctx.settings.get()
-    const key = JSON.stringify([state, shortcuts.dictation.toggleShortcut, shortcuts.recorder.shortcut])
+    const key = JSON.stringify([state, shortcuts.dictation.toggleShortcut, shortcuts.recorder.shortcut, shortcuts.screenshots.shortcuts])
     if (key === last) return
     last = key
     const busy = !!state.meeting || state.recorder !== 'idle'
@@ -56,6 +57,9 @@ export function createTray(ctx: Context, actions: TrayActions): ((state: TraySta
       { label: state.dictating ? 'Stop dictation' : 'Start dictation', click: actions.dictation, ...hint(shortcuts.dictation.toggleShortcut) },
       { label: state.meeting ? 'Stop meeting recording' : 'Record a meeting', click: actions.meeting },
       { label: state.recorder === 'idle' ? 'Record the screen' : 'Stop screen recording', click: actions.screen, ...hint(shortcuts.recorder.shortcut) },
+      { label: 'Take a screenshot', submenu: ([['area', 'Area'], ['window', 'Window'], ['screen', 'Screen']] as const).map(([kind, label]) => ({
+        label, click: () => actions.screenshot(kind), ...hint(shortcuts.screenshots.shortcuts[kind])
+      })) },
       { type: 'separator' },
       { label: 'Open Sayreel', click: () => void ctx.showMain() },
       { label: 'Settings', click: () => void ctx.showMain('settings') },

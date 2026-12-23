@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
+import type { Events } from '@shared/api'
 import type { AskAnswer, Meeting, ModelInfo } from '@shared/types'
 import { invoke, on } from '@/lib/api'
 import { go } from '@/lib/route'
@@ -65,6 +66,16 @@ export function useModels(): { models: ModelInfo[] | null; has: (kind: ModelInfo
     return on('models:changed', set)
   }, [])
   return { models, has: (kind) => !models || models.some((m) => m.kind === kind && m.state === 'ready') }
+}
+
+/** How far a translation of this meeting is; null when none is being made */
+export function useTranslating(id: string): Events['meetings:translating'] | null {
+  const [now, set] = useState<Events['meetings:translating'] | null>(null)
+  useEffect(() => {
+    invoke('meetings:translating').then((all) => set(all.find((t) => t.id === id) ?? null), () => {})
+    return on('meetings:translating', (t) => t.id === id && set(t.done >= t.total ? null : t))
+  }, [id])
+  return now
 }
 
 // ---------- Messages at the bottom of the window ----------

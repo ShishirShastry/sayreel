@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- A pressed seal: slightly uneven edge, a carved frame, and a voice around a recording dot. -->
-  <path fill="#c8371f" d="M286 98C402 92 622 91 742 99C858 107 917 166 924 282C931 404 932 628 924 744C916 862 858 918 740 925C624 932 400 932 284 924C166 916 107 858 100 742C93 624 92 400 99 284C106 166 168 104 286 98Z"/>
-  <path fill="none" stroke="#fff7ef" stroke-width="26" d="M304 178C420 173 606 173 720 179C802 184 840 222 845 304C851 420 851 606 845 720C840 802 802 840 720 845C606 851 420 851 304 845C222 840 184 802 179 720C173 606 173 420 179 304C184 222 222 183 304 178Z"/>
-  <g fill="#fff7ef">
-    <rect x="260" y="436" width="62" height="152" rx="31"/>
-    <rect x="364" y="326" width="62" height="372" rx="31"/>
-    <circle cx="512" cy="512" r="56"/>
-    <rect x="598" y="326" width="62" height="372" rx="31"/>
-    <rect x="702" y="436" width="62" height="152" rx="31"/>
+  <!-- Say and reel: a recording disc whose slots are a voice. -->
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9472c"/><stop offset="1" stop-color="#bd3019"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffcf7"/><stop offset="1" stop-color="#fbeee2"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#a)"/>
+  <circle cx="512" cy="512" r="286" fill="url(#b)"/>
+  <g fill="#c8371f">
+    <rect x="352" y="434" width="72" height="156" rx="36"/>
+    <rect x="476" y="346" width="72" height="332" rx="36"/>
+    <rect x="600" y="434" width="72" height="156" rx="36"/>
   </g>
 </svg>

@@ -1,4 +1,4 @@
-import { AudioSample, AudioSampleSource, canEncodeAudio, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSink, VideoSampleSource, type Input } from 'mediabunny'
+import { AudioSample, AudioSampleSource, canEncodeAudio, MovOutputFormat, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSink, VideoSampleSource, WavOutputFormat, WebMOutputFormat, type AudioCodec, type Input, type OutputFormat } from 'mediabunny'
 import { mediaUrl } from '@shared/api'
 import type { CursorTrack, MediaTrackFile, VideoProject } from '@shared/types'
 import { createCompositor, outputDuration, toSource } from '@/video/engine'
@@ -7,7 +7,7 @@ import { openMedia, openSound } from './audio/source'
 import { VideoColours } from './colours'
 import { chooseVideo, videoBitrate } from './encoders'
 import { GifEncoder } from './gif'
-import type { ExportOptions } from './index'
+import { soundOnly, type ExportOptions } from './index'
 import { exportShape } from './size'
 
 export interface Job {
@@ -28,19 +28,31 @@ const soundRate = 48_000
 
 export function runExport(job: Job, hooks: JobHooks): Promise<void> {
   if (!job.project.clips.some((c) => c.end > c.start)) throw new Error('There is nothing to export: every part of the video was cut.')
-  return job.options.format === 'gif' ? exportGif(job, hooks) : exportMp4(job, hooks)
+  return job.options.format === 'gif' ? exportGif(job, hooks) : exportMedia(job, hooks)
 }
 
-async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Promise<void> {
+/** The kind of file and of sound. The index goes to the start where there is room to keep for it, so that players can begin early. */
+async function container(format: ExportOptions['format'], bitrate: number, samples: number, note: JobHooks['note']): Promise<{ file: OutputFormat; sound: AudioCodec }> {
+  if (format === 'wav') return { file: new WavOutputFormat({ large: samples * 4 > 4e9 }), sound: 'pcm-s16' }
+  if (format === 'webm') return { file: new WebMOutputFormat(), sound: 'opus' }
+  const aac = await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: soundRate, bitrate })
+  if (format === 'mov') return aac ? { file: new MovOutputFormat({ fastStart: 'reserve' }), sound: 'aac' } : { file: new MovOutputFormat({ fastStart: false }), sound: 'pcm-s16' }
+  if (format === 'm4a' && !aac) throw new Error('This computer can’t make M4A files. Choose WAV and try again.')
+  if (!aac && samples) note('This computer has no AAC encoder, so the sound uses Opus. Older players may play the video without sound.')
+  return { file: new Mp4OutputFormat({ fastStart: 'reserve' }), sound: aac ? 'aac' : 'opus' }
+}
+
+/** Every kind of file with video, with sound, or both */
+async function exportMedia({ project, cursor, options }: Job, hooks: JobHooks): Promise<void> {
   const { signal } = hooks
-  const { fps, quality } = options
+  const { fps, quality, format } = options
   const { width, height } = exportShape(project, options)
   const size = { width, height }
-  if (Math.min(width, height) < options.height) hooks.note(`The video is ${size.width} × ${size.height}, the largest size that players can show.`)
   const duration = outputDuration(project.clips)
   const frames = Math.max(1, Math.round(duration * fps))
-  const video = await chooseVideo({ ...size, fps }, videoBitrate({ ...size, fps }, quality))
-  if (video.codec !== 'avc')
+  const video = soundOnly(format) ? null : await chooseVideo({ ...size, fps }, videoBitrate({ ...size, fps }, quality), format)
+  if (video && Math.min(width, height) < options.height) hooks.note(`The video is ${size.width} × ${size.height}, the largest size that players can show.`)
+  if (format === 'mp4' && video && video.codec !== 'avc')
     hooks.note(`This computer has no H.264 encoder, so the video uses ${video.codec === 'vp9' ? 'VP9' : 'AV1'}. It plays in browsers and VLC, but some players and apps cannot open it.`)
   signal.throwIfAborted()
 
@@ -48,15 +60,17 @@ async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Pr
   let output: Output | undefined
   try {
     signal.throwIfAborted()
+    if (!video && !mixer) throw new Error('This video has no sound to save.')
+    const bitrate = { small: 128_000, good: 160_000, best: 192_000 }[quality]
+    const kind = await container(format, bitrate, mixer?.length ?? 0, hooks.note)
     output = new Output({
-      // Room for the index is kept at the start, so that players can begin before they have the whole file.
-      format: new Mp4OutputFormat({ fastStart: 'reserve' }),
+      format: kind.file,
       target: new StreamTarget(
         new WritableStream({ write: ({ data, position }) => hooks.write(data, position) }),
         { chunked: true, chunkSize: 4 << 20 }
       )
     })
-    const pictures = new VideoSampleSource({
+    const pictures = video && new VideoSampleSource({
       codec: video.codec,
       fullCodecString: video.string,
       hardwareAcceleration: video.acceleration,
@@ -64,13 +78,10 @@ async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Pr
       keyFrameInterval: 2,
       latencyMode: 'quality'
     })
-    output.addVideoTrack(pictures, { frameRate: fps, maximumPacketCount: frames + 8 })
+    if (pictures) output.addVideoTrack(pictures, { frameRate: fps, maximumPacketCount: frames + 8 })
     let sound: AudioSampleSource | undefined
     if (mixer) {
-      const bitrate = { small: 128_000, good: 160_000, best: 192_000 }[quality]
-      const aac = await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: soundRate, bitrate })
-      if (!aac) hooks.note('This computer has no AAC encoder, so the sound uses Opus. Older players may play the video without sound.')
-      sound = new AudioSampleSource({ codec: aac ? 'aac' : 'opus', bitrate })
+      sound = new AudioSampleSource(kind.sound === 'pcm-s16' ? { codec: kind.sound } : { codec: kind.sound, bitrate })
       output.addAudioTrack(sound, { maximumPacketCount: Math.ceil(mixer.length / 480) + 64 })
     }
     await output.start()
@@ -92,23 +103,26 @@ async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Pr
         soundAt += data[0].length
         await sound!.add(sample)
         sample.close()
+        if (!video) hooks.progress(Math.min(1, soundAt / mixer!.length) * 0.99)
       }
     }
 
-    const canvas = new OffscreenCanvas(size.width, size.height)
-    const ctx = canvas.getContext('2d', { alpha: false })!
-    const convert = video.acceleration === 'prefer-software' ? new VideoColours(size.width, size.height) : null
-    await eachFrame(project, cursor, size, fps, frames, ctx, signal, async (i) => {
-      await feedSound(i / fps + 0.5)
-      const picture = convert ? await convert.sample(canvas, i / fps, 1 / fps) : new VideoSample(canvas, { timestamp: i / fps, duration: 1 / fps })
-      try {
-        await pictures.add(picture)
-      } finally {
-        picture.close()
-      }
-      hooks.progress(((i + 1) / frames) * 0.99)
-    })
-    pictures.close()
+    if (video && pictures) {
+      const canvas = new OffscreenCanvas(size.width, size.height)
+      const ctx = canvas.getContext('2d', { alpha: false })!
+      const convert = video.acceleration === 'prefer-software' ? new VideoColours(size.width, size.height) : null
+      await eachFrame(project, cursor, size, fps, frames, ctx, signal, async (i) => {
+        await feedSound(i / fps + 0.5)
+        const picture = convert ? await convert.sample(canvas, i / fps, 1 / fps) : new VideoSample(canvas, { timestamp: i / fps, duration: 1 / fps })
+        try {
+          await pictures.add(picture)
+        } finally {
+          picture.close()
+        }
+        hooks.progress(((i + 1) / frames) * 0.99)
+      })
+      pictures.close()
+    }
     await feedSound(Infinity)
     signal.throwIfAborted()
     await output.finalize()
@@ -124,8 +138,6 @@ async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Pr
 async function exportGif({ project, cursor, options }: Job, hooks: JobHooks): Promise<void> {
   const { width, height, fps } = exportShape(project, options)
   const size = { width, height }
-  if (Math.min(width, height) < options.height || fps < options.fps)
-    hooks.note(`GIF files grow quickly, so this one is ${size.width} × ${size.height} with ${fps} frames a second.`)
   const duration = outputDuration(project.clips)
   const frames = Math.max(1, Math.round(duration * fps))
   const gif = new GifEncoder(size.width, size.height, { small: 8, good: 4, best: 2 }[options.quality])

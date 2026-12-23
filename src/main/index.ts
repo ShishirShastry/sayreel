@@ -10,6 +10,7 @@ import { register as registerText } from './llm'
 import { register as registerMeetings } from './meetings'
 import { register as registerModels } from './models'
 import { register as registerRecorder } from './recorder'
+import { register as registerScreenshots } from './screenshots'
 import { createSettings, register as registerShell, sayStillRunning, windowColor, type Call } from './shell'
 import { startedHidden } from './shell/login'
 import { offline } from './shell/offline'
@@ -182,7 +183,7 @@ async function start(): Promise<void> {
   await registerSpeech(ctx)
   await registerText(ctx)
   // One part that can't start must not take the others down; its requests then say it isn't ready.
-  for (const [name, register] of [['Dictation', registerDictation], ['Meetings', registerMeetings], ['Recorder', registerRecorder]] as const) {
+  for (const [name, register] of [['Dictation', registerDictation], ['Meetings', registerMeetings], ['Recorder', registerRecorder], ['Screenshots', registerScreenshots]] as const) {
     try {
       await register(ctx)
     } catch (error) {

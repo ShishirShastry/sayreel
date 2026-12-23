@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CaptureSource, PermissionName, PermissionState, RecorderState, RecordOptions, Rect } from '@shared/types'
 import { invoke, on } from '@/lib/api'
-import { go } from '@/lib/route'
-import { Button, Field, Icon, Segmented, Switch, toast, toastError } from '@/ui'
+import { Button, Icon, Menu, Segmented, toast, toastError } from '@/ui'
 import { useCamera, useDevices, useLevel, useVisible } from './devices'
 import { Library } from './library'
 import './recorder.css'
@@ -23,7 +22,7 @@ const permissionText: Record<PermissionName, string> = {
   screen: 'This app may not see your screen yet.',
   microphone: 'The microphone needs your permission.',
   camera: 'The camera needs your permission.',
-  accessibility: 'Clicks and shortcuts can’t be seen without the Accessibility permission. You can still record, but there will be no automatic zooms on clicks.'
+  accessibility: 'Without the Accessibility permission there are no automatic zooms on clicks.'
 }
 
 export default function Page(_: { id?: string }) {
@@ -118,32 +117,37 @@ export default function Page(_: { id?: string }) {
     <div className="rec-notice"><Icon name="lock" /><span>{permissionText[name]}</span><Button onClick={() => void askPermission(name)}>Allow</Button></div>
   )
 
+  const known = (list: MediaDeviceInfo[], id: string | null): boolean => !id || id === 'default' || list.some((d) => d.deviceId === id)
+  const off = (name: string): string => `tog${name ? '' : ' off'}`
+  const count = (n: number): void => { setCountdown(n); saveSetting({ countdown: n }) }
+  const smooth = (n: 30 | 60): void => { setFps(n); saveSetting({ fps: n }) }
+  const problems = [state.phase === 'error' && state.message, state.phase === 'idle' && state.message && `The last recording ended early, and what was recorded is kept. ${state.message}`,
+    cameraError && `Camera: ${cameraError}`, micError && `Microphone: ${micError}`].filter((m): m is string => !!m)
+
   return (
     <div className="rec">
-      <header className="rec-head">
-        <h1>Screen videos</h1>
-        <Button onClick={() => void invoke('projects:importVideo').then((id) => { if (id) go(`editor/${id}`) }).catch(toastError)}><Icon name="upload" />Open a video</Button>
-      </header>
+      <section className="rec-new" aria-label="New recording">
+        <header className="rec-head">
+          <h1>Record the screen</h1>
+          <Segmented<Kind> label="What to record" value={wayland ? 'screen' : choices.kind} onChange={(kind) => choose({ kind })}
+            options={wayland ? [['screen', 'Screen or window']] : [['screen', 'Screen'], ['window', 'Window'], ['area', 'Area']]} />
+        </header>
 
-      {state.phase === 'error' && state.message && <div className="rec-notice" role="alert"><Icon name="warning" /><span>{state.message}</span></div>}
-      {state.phase === 'idle' && state.message && <div className="rec-notice" role="alert"><Icon name="warning" /><span>The last recording ended early, and what was recorded is kept. {state.message}</span></div>}
-      {notice('screen')}
+        {notice('screen')}
+        {problems.map((text) => <div key={text} className="rec-notice" role="alert"><Icon name="warning" /><span>{text}</span></div>)}
 
-      <section className="card rec-setup" aria-label="New recording">
-        <div className="rec-what">
-          <div><Segmented<Kind> label="What to record" value={choices.kind} onChange={(kind) => choose({ kind })}
-            options={wayland ? [['screen', 'Screen or window']] : [['screen', 'Screen'], ['window', 'Window'], ['area', 'Area']]} /></div>
+        <div className="rec-stage">
           {choices.kind === 'area' && !wayland ? (
-            <div className="rec-area">
-              {region && picked?.thumbnail && (
-                <div className="rec-area-shot"><img src={picked.thumbnail} alt="" />
-                  <div style={{ left: `${region.rect.x * 100}%`, top: `${region.rect.y * 100}%`, width: `${region.rect.width * 100}%`, height: `${region.rect.height * 100}%` }} /></div>
-              )}
-              {!region && <p className="hint">Draw a rectangle over the part of the screen you want to show.</p>}
-              <Button kind={region ? undefined : 'primary'} onClick={() => void pickArea().catch(toastError)}><Icon name="crop" />{region ? 'Change the area' : 'Choose an area'}</Button>
-            </div>
-          ) : (
-            <div className="rec-sources">
+            region && picked?.thumbnail ? (
+              <button type="button" className="rec-source only" onClick={() => void pickArea().catch(toastError)}>
+                <div className="rec-shot rec-area-shot"><div><img src={picked.thumbnail} alt="" /><i style={{ left: `${region.rect.x * 100}%`, top: `${region.rect.y * 100}%`, width: `${region.rect.width * 100}%`, height: `${region.rect.height * 100}%` }} /></div></div>
+                <div className="rec-name"><Icon name="crop" size={16} /><span>Change the area</span></div>
+              </button>
+            ) : (
+              <button type="button" className="rec-draw" onClick={() => void pickArea().catch(toastError)}><Icon name="crop" size={28} /><strong>Choose an area</strong><span>Draw a rectangle over what you want to show.</span></button>
+            )
+          ) : shown.length > 0 && (
+            <div className={shown.length > 1 ? 'rec-sources' : 'rec-sources one'}>
               {shown.map((s) => (
                 <button type="button" key={s.id} className={shown.length === 1 ? 'rec-source only' : 'rec-source'} aria-pressed={picked?.id === s.id} onClick={() => setSourceId(s.id)}>
                   <div className="rec-shot">{s.thumbnail ? <img src={s.thumbnail} alt="" /> : <Icon name={s.kind === 'window' ? 'window' : 'recorder'} size={28} />}</div>
@@ -153,40 +157,34 @@ export default function Page(_: { id?: string }) {
             </div>
           )}
           {sources && !shown.length && choices.kind !== 'area' && <p className="hint">{choices.kind === 'window' ? 'No open windows were found. Open the one you want to record; minimised windows don’t show here.' : 'No screen was found.'}</p>}
-          {wayland && <p className="hint">Your desktop uses Wayland, so you choose the screen or window in its own dialog. The pointer can’t be followed there, so there are no automatic zooms.</p>}
-          {!wayland && permissions?.accessibility !== undefined && notice('accessibility')}
         </div>
 
-        <div className="rec-options">
-          <Field label="Camera">
-            <select className="input" value={choices.cameraId ?? ''} onChange={(e) => choose({ cameraId: e.target.value || null })}>
-              <option value="">No camera</option>
-              {cameras.map((d, i) => <option key={d.deviceId || i} value={d.deviceId || 'default'}>{d.label || `Camera ${i + 1}`}</option>)}
-              {choices.cameraId && !cameras.some((d) => d.deviceId === choices.cameraId) && <option value={choices.cameraId}>Camera not connected</option>}
-            </select>
-          </Field>
-          {choices.cameraId && (allowed('camera') ? !cameraError && <video ref={camera} className="rec-camera" autoPlay muted playsInline /> : notice('camera'))}
-          {cameraError && <small role="alert">{cameraError}</small>}
-          <div className="field">
-            <Field label="Microphone">
-              <select className="input" value={choices.micId ?? ''} onChange={(e) => choose({ micId: e.target.value || null })}>
-                <option value="">No microphone</option>
-                <option value="default">System default</option>
-                {mics.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
-                {choices.micId && choices.micId !== 'default' && !mics.some((d) => d.deviceId === choices.micId) && <option value={choices.micId}>Microphone not connected</option>}
-              </select>
-            </Field>
-            {choices.micId && allowed('microphone') && <div className="rec-level" aria-hidden="true"><div ref={level} /></div>}
-            {micError && <small role="alert">{micError}</small>}
-          </div>
-          {choices.micId && notice('microphone')}
-          <div className="rec-line"><span>Computer sound</span><Switch label="Record the computer’s sound" checked={choices.systemAudio} onChange={(systemAudio) => choose({ systemAudio })} /></div>
-          <div className="rec-line"><span>Smoothness</span><Segmented label="Frames per second" value={String(fps) as '30' | '60'} options={[['30', '30 fps'], ['60', '60 fps']]}
-            onChange={(v) => { const n = Number(v) as 30 | 60; setFps(n); saveSetting({ fps: n }) }} /></div>
-          <div className="rec-line"><span>Countdown</span><Segmented label="Countdown in seconds" value={String(countdown)} options={[['0', 'Off'], ['3', '3 s'], ['5', '5 s']]}
-            onChange={(v) => { setCountdown(Number(v)); saveSetting({ countdown: Number(v) }) }} /></div>
+        <div className="rec-dock">
+          {choices.cameraId && allowed('camera') && !cameraError && <video ref={camera} className="rec-camera" autoPlay muted playsInline aria-label="Your camera" />}
+          <Menu align="start" label={choices.cameraId ? 'Camera: on' : 'Camera: off'} buttonClass={off(choices.cameraId ?? '')} button={<Icon name="camera" size={20} />} items={[
+            { label: 'No camera', checked: !choices.cameraId, onSelect: () => choose({ cameraId: null }) },
+            ...cameras.map((d, i) => ({ label: d.label || `Camera ${i + 1}`, checked: choices.cameraId === (d.deviceId || 'default'), onSelect: () => choose({ cameraId: d.deviceId || 'default' }) })),
+            ...(known(cameras, choices.cameraId) ? [] : [{ label: 'Camera not connected', checked: true, onSelect: () => {} }])
+          ]} />
+          <Menu align="start" label={choices.micId ? 'Microphone: on' : 'Microphone: off'} buttonClass={off(choices.micId ?? '')} button={<><Icon name="dictation" size={20} /><span className="rec-level" aria-hidden="true"><div ref={level} /></span></>} items={[
+            { label: 'No microphone', checked: !choices.micId, onSelect: () => choose({ micId: null }) },
+            { label: 'Same as the system', checked: choices.micId === 'default', onSelect: () => choose({ micId: 'default' }) },
+            ...mics.map((d, i) => ({ label: d.label || `Microphone ${i + 1}`, checked: choices.micId === d.deviceId, onSelect: () => choose({ micId: d.deviceId }) })),
+            ...(known(mics, choices.micId) ? [] : [{ label: 'Microphone not connected', checked: true, onSelect: () => {} }])
+          ]} />
+          <button type="button" className={off(choices.systemAudio ? 'on' : '')} aria-pressed={choices.systemAudio} aria-label="Computer sound" title={choices.systemAudio ? 'Computer sound: on' : 'Computer sound: off'} onClick={() => choose({ systemAudio: !choices.systemAudio })}><Icon name="speaker" size={20} /></button>
+          <Menu align="start" label={countdown ? `Countdown: ${countdown} seconds` : 'Countdown: off'} buttonClass={off(countdown ? 'on' : '')} button={<><Icon name="clock" size={20} />{countdown > 0 && <span>{countdown}</span>}</>} items={
+            [0, 3, 5, 10].map((n) => ({ label: n ? `${n} seconds` : 'No countdown', checked: countdown === n, onSelect: () => count(n) }))} />
+          <Menu align="start" label="More" buttonClass="tog" items={[
+            { label: '60 fps, smoother', checked: fps === 60, onSelect: () => smooth(60) },
+            { label: '30 fps, smaller files', checked: fps === 30, onSelect: () => smooth(30) }
+          ]} />
           <Button kind="primary" className="rec-go" disabled={!ready || !idle} onClick={() => void record()}><Icon name="record" />Record</Button>
         </div>
+        {choices.cameraId && notice('camera')}
+        {choices.micId && notice('microphone')}
+        {!wayland && notice('accessibility')}
+        {wayland && <p className="hint">Your desktop asks which screen or window to share when you start. The pointer can’t be followed there, so there are no automatic zooms.</p>}
       </section>
 
       <Library />

@@ -10,17 +10,19 @@ import { exportMeeting, fileName, forClipboard } from './export'
 import { Processor } from './process'
 import { CaptureWindow, PARTS, Recording } from './recording'
 import { MeetingStore, removeQuietly } from './store'
+import { Translator } from './translate'
 import { WavWriter } from './wav'
 
 const VIDEO = ['mp4', 'mov', 'webm', 'mkv', 'm4v']
 const AUDIO = ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac']
-const editable = ['title', 'notes', 'speakers', 'actions', 'highlights', 'summary', 'transcript'] as const
+const editable = ['title', 'notes', 'speakers', 'actions', 'highlights', 'summary', 'transcript', 'translateTo'] as const
 
 export const register: Register = async (ctx) => {
   const store = new MeetingStore(ctx.paths.meetings)
   await store.load()
   const window = new CaptureWindow(ctx)
   const processor = new Processor(ctx, store)
+  const translator = new Translator(ctx, store)
   let recording: Recording | undefined
   let starting: Promise<string> | undefined
   let stopping: Promise<string | null> | undefined
@@ -93,6 +95,7 @@ export const register: Register = async (ctx) => {
   ctx.handle('meetings:captureError', (source, message) => recording?.failed(source === 'mic' ? 'mic' : 'system', message))
   ctx.handle('meetings:captureDone', () => recording?.captureDone())
   ctx.onQuit(async () => {
+    await Promise.all(translator.list().map((t) => translator.stop(t.id)))
     // The files are closed now; the rest is done at the next start.
     for (const i of imports.values()) i.writer.close()
     await recording?.stop(false)
@@ -116,6 +119,7 @@ export const register: Register = async (ctx) => {
   })
   ctx.handle('meetings:delete', async (id) => {
     notBusy(id)
+    await translator.stop(id)
     const folder = store.folder(id)
     if (existsSync(folder)) {
       await shell.trashItem(folder).catch((error) => {
@@ -126,12 +130,20 @@ export const register: Register = async (ctx) => {
     store.forget(id)
     changed(id)
   })
-  ctx.handle('meetings:retranscribe', (id) => {
+  ctx.handle('meetings:retranscribe', async (id) => {
     notBusy(id)
+    await translator.stop(id)
     if (!store.get(id).audioFile) throw new Error('The sound of this meeting was not kept, so it can’t be transcribed again.')
     void processor.add(id, true)
   })
   ctx.handle('meetings:summarize', (id, templateId) => processor.summarize(id, templateId))
+  ctx.handle('meetings:translate', (id, to) => {
+    notBusy(id)
+    ctx.settings.set({ meetings: { translateTo: to } })
+    return translator.start(id, to)
+  })
+  ctx.handle('meetings:stopTranslating', (id) => translator.stop(id))
+  ctx.handle('meetings:translating', () => translator.list())
   ctx.handle('meetings:templates', () => processor.templates())
   ctx.handle('meetings:ask', async (question, meetingId) => {
     if (!question.trim()) throw new Error('Type a question first.')
@@ -203,11 +215,11 @@ export const register: Register = async (ctx) => {
   })
 
   // ---------- Export ----------
-  ctx.handle('meetings:export', async (id, format) => {
+  ctx.handle('meetings:export', async (id, format, words) => {
     const m = store.get(id)
     const audio = m.audioFile && join(store.folder(id), m.audioFile)
     if (format === 'wav' && (!audio || !existsSync(audio))) throw new Error('The sound of this meeting was not kept.')
-    const content = format === 'wav' ? null : exportMeeting(m, format)
+    const content = format === 'wav' ? null : exportMeeting(m, format, words)
     const options = { defaultPath: join(app.getPath('documents'), `${fileName(m.title)}.${format}`), filters: [{ name: format.toUpperCase(), extensions: [format] }] }
     const main = ctx.getWindow('main')
     const { filePath } = await (main ? dialog.showSaveDialog(main, options) : dialog.showSaveDialog(options))
@@ -221,8 +233,8 @@ export const register: Register = async (ctx) => {
     }
     return filePath
   })
-  ctx.handle('meetings:copy', async (id, what) => {
-    const { text, html } = forClipboard(store.get(id), what)
+  ctx.handle('meetings:copy', async (id, what, words) => {
+    const { text, html } = forClipboard(store.get(id), what, words)
     await clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })])
   })
 

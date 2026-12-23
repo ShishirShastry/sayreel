@@ -149,7 +149,7 @@ export class Processor {
     if (!template) throw new Error('This template is no longer there. Pick another one.')
     const before = this.store.get(id)
     if (!before.transcript.segments.length) throw new Error('There is no transcript to summarize yet.')
-    const result = await text.summarize(before, template)
+    const result = await text.summarize(before, template, before.translateTo ? { language: before.translateTo } : {})
     if (!this.store.has(id)) throw new Error('This meeting is no longer there.')
     // The person may have changed things while the summary was being written.
     const now = this.store.get(id)

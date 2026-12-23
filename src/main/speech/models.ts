@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ModelInfo } from '@shared/types'
 import { clearPartial, diskError, DownloadError, downloadFile } from '../lib/download'
 import { modelsChanged, type ModelProvider } from '../models'
@@ -21,7 +21,7 @@ interface Entry {
   /** Bytes of the opened archive */
   unpacked: number
   folder: string
-  files: { encoder: string; decoder: string; joiner?: string; tokens: string; bpeVocab?: string }
+  files: { encoder: string; decoder: string; joiner?: string; tokens: string; bpeVocab?: string; frontend?: string; merges?: string; tokenizerConfig?: string }
   recommended?: boolean
   /** Only shown when it is there already */
   hidden?: boolean
@@ -36,19 +36,25 @@ const whisper = (size: string): Pick<Entry, 'kind' | 'folder' | 'files' | 'licen
 
 export const catalog: Entry[] = [
   {
-    id: 'parakeet-v3', kind: 'parakeet', name: 'Parakeet v3', recommended: true, sizeMB: 465, unpacked: 672e6, license: 'CC BY 4.0',
-    description: 'Fast and accurate. English and 24 other European languages.',
+    id: 'parakeet-v3', kind: 'parakeet', name: 'Quick', recommended: true, sizeMB: 465, unpacked: 672e6, license: 'CC BY 4.0',
+    description: 'Text appears while you speak. English and 24 other European languages. (Parakeet v3)',
     folder: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
     files: { encoder: 'encoder.int8.onnx', decoder: 'decoder.int8.onnx', joiner: 'joiner.int8.onnx', tokens: 'tokens.txt', bpeVocab: 'bpe.vocab' }
   },
   {
-    id: 'whisper-turbo', name: 'Whisper turbo', sizeMB: 538, unpacked: 1040e6, ...whisper('turbo'),
-    description: 'For Hindi, Kannada and about 95 other languages. Slower; best on a recent computer.'
+    id: 'qwen3-asr', kind: 'qwen', name: 'Hindi and mixed languages', sizeMB: 838, unpacked: 1000e6, license: 'Apache 2.0',
+    description: 'For meetings that go between Hindi and English, and 28 more languages. Slower. (Qwen3-ASR)',
+    folder: 'sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25',
+    files: {
+      frontend: 'conv_frontend.onnx', encoder: 'encoder.int8.onnx', decoder: 'decoder.int8.onnx',
+      tokens: 'tokenizer/vocab.json', merges: 'tokenizer/merges.txt', tokenizerConfig: 'tokenizer/tokenizer_config.json'
+    }
   },
   {
-    id: 'whisper-base', name: 'Whisper base', sizeMB: 198, unpacked: 480e6, ...whisper('base'),
-    description: 'Small, for older computers. Makes more mistakes, most of all outside English.'
+    id: 'whisper-turbo', name: 'Kannada and other languages', sizeMB: 538, unpacked: 1040e6, ...whisper('turbo'),
+    description: 'About 95 languages, also Tamil, Telugu and Malayalam. Slower, and can leave words out. (Whisper turbo)'
   },
+  { id: 'whisper-base', name: 'Whisper base', sizeMB: 198, unpacked: 480e6, ...whisper('base'), hidden: true, description: 'Small, for older computers. Makes more mistakes.' },
   { id: 'whisper-tiny', name: 'Whisper tiny', sizeMB: 111, unpacked: 260e6, ...whisper('tiny'), hidden: true, description: 'Very small. For testing.' }
 ]
 
@@ -62,7 +68,14 @@ const HELPERS_MB = 39
 const parakeetLanguages = new Set(
   'bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl es sv ru uk'.split(' ')
 )
-const knows = (e: Entry, language: string): boolean => e.kind === 'whisper' || language === 'auto' || !language || parakeetLanguages.has(language.slice(0, 2).toLowerCase())
+const qwenOnly = new Set('hi zh yue ar id ja ko th vi tr ms fa mk tl fil'.split(' '))
+/** Known by Parakeet but not by Qwen */
+const notQwen = new Set('bg hr et lv lt mt sk sl uk'.split(' '))
+const knows = (e: Entry, language: string): boolean => {
+  if (e.kind === 'whisper' || language === 'auto' || !language) return true
+  const code = language.split('-')[0].toLowerCase()
+  return parakeetLanguages.has(code) ? e.kind === 'parakeet' || !notQwen.has(code) : e.kind === 'qwen' && qwenOnly.has(code)
+}
 
 export class SpeechModels implements ModelProvider {
   private readonly busy = new Map<string, { stop: AbortController; progress: number; work: Promise<void> }>()
@@ -94,15 +107,17 @@ export class SpeechModels implements ModelProvider {
   }
 
   /** The chosen model; another installed one when it is missing or does not know the language. */
-  pick(preferred: string, language = 'auto'): ModelFiles | null {
+  /** `live`: while someone speaks the quick model is used when it surely knows the language; the pass over the whole recording uses the chosen one. */
+  pick(preferred: string, language = 'auto', live = false): ModelFiles | null {
     const there = catalog.filter(this.installed)
     const chosen = there.find((e) => e.id === preferred)
-    const e = [chosen, ...there].find((x) => x && knows(x, language)) ?? chosen ?? there[0]
+    const quick = live && language && language !== 'auto' ? there.find((x) => x.kind === 'parakeet') : undefined
+    const e = [quick, chosen, ...there].find((x) => x && knows(x, language)) ?? chosen ?? there[0]
     if (!e) return null
     const file = (name?: string): string | undefined => (name ? this.path(e.folder, name) : undefined)
     return {
       id: e.id, kind: e.kind, encoder: file(e.files.encoder)!, decoder: file(e.files.decoder)!, joiner: file(e.files.joiner),
-      tokens: file(e.files.tokens)!, bpeVocab: file(e.files.bpeVocab), vad: this.path(helpers.vad.file), voices: this.path(helpers.voices.file)
+      tokens: e.kind === 'qwen' ? dirname(file(e.files.tokens)!) : file(e.files.tokens)!, frontend: file(e.files.frontend), bpeVocab: file(e.files.bpeVocab), vad: this.path(helpers.vad.file), voices: this.path(helpers.voices.file)
     }
   }
 

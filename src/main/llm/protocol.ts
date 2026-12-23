@@ -6,6 +6,8 @@ export interface Task {
   /** JSON schema; the answer is then JSON of that shape */
   schema?: object
   maxTokens: number
+  /** Goes to the translation model when one is installed */
+  use?: 'translate'
 }
 
 export type ToWorker =

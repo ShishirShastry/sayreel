@@ -1,4 +1,4 @@
-import type { ActionItem, Highlight, Meeting, MeetingListItem, Segment, Word } from '@shared/types'
+import type { ActionItem, Highlight, Meeting, MeetingListItem, Segment, TranslatedLine, Word } from '@shared/types'
 
 export const uid = (): string => crypto.randomUUID().slice(0, 12)
 
@@ -184,8 +184,14 @@ export class SilenceWatch {
   reset(): void { this.last = null }
 }
 
+/** The shown translation of a segment or an action. Null: none yet, or its words were corrected since. */
+export function translationOf(m: Pick<Meeting, 'translations' | 'translateTo'>, x: { id: string; text: string }): TranslatedLine | null {
+  const line = m.translateTo ? m.translations?.[m.translateTo]?.[x.id] : undefined
+  return line?.of === x.text ? line : null
+}
+
 // ---------- Edits that survive a refresh ----------
-export type Patch = Partial<Pick<Meeting, 'title' | 'notes' | 'speakers' | 'actions' | 'highlights' | 'summary' | 'transcript'>>
+export type Patch = Partial<Pick<Meeting, 'title' | 'notes' | 'speakers' | 'actions' | 'highlights' | 'summary' | 'transcript' | 'translateTo'>>
 type Op = { key: string; apply: (m: Meeting) => Patch }
 
 /**
@@ -321,6 +327,7 @@ function renamed(m: Meeting, key: string, name: string): Patch {
 
 export const edits = {
   title: (d: Draft, title: string) => d.edit('title', () => ({ title })),
+  translateTo: (d: Draft, translateTo: string | null) => d.edit('translateTo', () => ({ translateTo })),
   notes: (d: Draft, notes: string) => d.edit('notes', () => ({ notes })),
   summary: (d: Draft, markdown: string) => d.edit('summary', (m) => (m.summary ? { summary: { ...m.summary, markdown } } : {})),
   action: (d: Draft, item: ActionItem) => d.edit(`action:${item.id}`, (m) => ({ actions: put(m.actions, item) })),

@@ -1,5 +1,6 @@
 import { crc32, deflateRawSync } from 'node:zlib'
-import type { Meeting, Segment } from '@shared/types'
+import { languageName } from '@shared/languages'
+import type { Meeting, Segment, TranslatedLine } from '@shared/types'
 
 // ---------- Pieces ----------
 interface Run { text: string; bold?: boolean; italic?: boolean }
@@ -56,24 +57,41 @@ export function parseMarkdown(markdown: string): Block[] {
 function summaryBlocks(m: Meeting): Block[] {
   return m.summary?.markdown.trim() ? parseMarkdown(m.summary.markdown) : []
 }
-function actionBlocks(m: Meeting): Block[] {
-  return m.actions.map((a) => ({ kind: 'todo', done: a.done, runs: [{ text: a.text }, ...(a.owner ? [{ text: ` (${a.owner})` }] : [])] }))
+export type Words = 'original' | 'translation' | 'both'
+/** The translation of a segment or an action, unless its words were changed since */
+function translated(m: Meeting, x: { id: string; text: string }): TranslatedLine | undefined {
+  const line = m.translateTo ? m.translations?.[m.translateTo]?.[x.id] : undefined
+  return line?.of === x.text ? line : undefined
+}
+const shown = (m: Meeting, x: { id: string; text: string }, words: Words): string => {
+  const line = words === 'original' ? undefined : translated(m, x)
+  return line ? `${words === 'both' ? `${x.text.trim()} / ` : ''}${marked(line)}` : x.text
+}
+const marked = (line: TranslatedLine): string => `${line.text}${line.check ? ' [check this line]' : ''}`
+
+function actionBlocks(m: Meeting, words: Words = 'original'): Block[] {
+  return m.actions.map((a) => ({ kind: 'todo', done: a.done, runs: [{ text: shown(m, a, words) }, ...(a.owner ? [{ text: ` (${a.owner})` }] : [])] }))
 }
 
 /** Pieces that one person says in a row become one paragraph. */
-export function turns(m: Meeting): { at: number; name: string; text: string }[] {
-  const out: { at: number; name: string; text: string; key?: string; end: number }[] = []
+export function turns(m: Meeting): { at: number; name: string; text: string; other?: string }[] {
+  const out: { at: number; name: string; text: string; other?: string; key?: string; end: number }[] = []
   for (const s of m.transcript.segments) {
+    const line = translated(m, s)
+    const other = line && marked(line)
     const last = out[out.length - 1]
     if (last && last.key === s.speaker && s.start - last.end < 4 && last.text.length < 600) {
       last.text += ` ${s.text.trim()}`
+      last.other = [last.other, other].filter(Boolean).join(' ') || undefined
       last.end = s.end
-    } else out.push({ at: s.start, name: speakerName(m, s.speaker), text: s.text.trim(), key: s.speaker, end: s.end })
+    } else out.push({ at: s.start, name: speakerName(m, s.speaker), text: s.text.trim(), other, key: s.speaker, end: s.end })
   }
-  return out.map(({ at, name, text }) => ({ at, name, text }))
+  return out.map(({ at, name, text, other }) => ({ at, name, text, ...(other ? { other } : {}) }))
 }
 
-function document(m: Meeting): Block[] {
+function document(m: Meeting, words: Words = 'original'): Block[] {
+  const language = m.translateTo && m.translations?.[m.translateTo] ? languageName(m.translateTo) : ''
+  if (!language) words = 'original'
   const title = (text: string): Block => ({ kind: 'h1', runs: [{ text }] })
   const date = new Date(m.createdAt).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
   const blocks: Block[] = [
@@ -82,11 +100,13 @@ function document(m: Meeting): Block[] {
   ]
   const summary = summaryBlocks(m)
   if (summary.length) blocks.push(title('Summary'), ...summary.map((b): Block => (b.kind === 'h1' ? { ...b, kind: 'h2' } : b)))
-  if (m.actions.length) blocks.push(title('Actions'), ...actionBlocks(m))
+  if (m.actions.length) blocks.push(title('Actions'), ...actionBlocks(m, words))
   if (m.notes.trim()) blocks.push(title('Notes'), ...parseMarkdown(m.notes).map((b): Block => (b.kind === 'h1' ? { ...b, kind: 'h2' } : b)))
   if (m.transcript.segments.length) {
-    blocks.push(title('Transcript'))
-    for (const t of turns(m)) blocks.push({ kind: 'p', runs: [{ text: `${t.name ? `${t.name} ` : ''}[${clock(t.at)}]`, bold: true }, { text: ` ${t.text}` }] })
+    blocks.push(title(words === 'original' ? 'Transcript' : `Transcript${words === 'both' ? ' and' : ' in'} ${language}${words === 'both' ? ' translation' : ''}`))
+    // For a translation alone each piece stands on its own, so that one without a translation shows its original words.
+    const source = words === 'translation' ? { ...m, transcript: { segments: m.transcript.segments.map((s) => ({ ...s, text: shown(m, s, words) })) } } : m
+    for (const t of turns(source)) blocks.push({ kind: 'p', runs: [{ text: `${t.name ? `${t.name} ` : ''}[${clock(t.at)}]`, bold: true }, { text: ` ${t.text}` }] }, ...(words === 'both' && t.other ? [{ kind: 'p' as const, runs: [{ text: t.other, italic: true }] }] : []))
   }
   return blocks
 }
@@ -136,28 +156,43 @@ function toHtml(blocks: Block[]): string {
   return html + (list ? `</${list}>` : '')
 }
 
-export function forClipboard(m: Meeting, what: 'summary' | 'transcript' | 'actions'): { text: string; html: string } {
+export function forClipboard(m: Meeting, what: 'summary' | 'transcript' | 'actions', words: Words = 'original'): { text: string; html: string } {
   const blocks = what === 'summary' ? summaryBlocks(m) : what === 'actions' ? actionBlocks(m)
-    : document({ ...m, summary: undefined, actions: [], notes: '' }).slice(3)
+    : document({ ...m, summary: undefined, actions: [], notes: '' }, words).slice(3)
   if (!blocks.length) throw new Error(what === 'summary' ? 'There is no summary yet.' : what === 'actions' ? 'There are no actions yet.' : 'There is no transcript yet.')
   return { text: toText(blocks), html: toHtml(blocks) }
 }
 
 // ---------- Subtitles ----------
-export function toSrt(m: Meeting): string {
+export function toSrt(m: Meeting, words: Words = 'original'): string {
   const time = (t: number): string => {
     const ms = Math.max(0, Math.round(t * 1000))
     const two = (n: number): string => String(Math.floor(n)).padStart(2, '0')
     return `${two(ms / 3600000)}:${two((ms / 60000) % 60)}:${two((ms / 1000) % 60)},${String(ms % 1000).padStart(3, '0')}`
   }
   const cues = m.transcript.segments.flatMap((s) => {
-    const parts = split(s)
+    const line = words === 'original' ? undefined : translated(m, s)
+    // The timing of single words does not fit a translation.
+    const other = line && split({ ...s, words: undefined, text: line.text })
+    const parts = !other ? split(s) : words === 'translation' ? other : side(s, line.text)
     return parts.map((p, i) => ({ ...p, name: i ? '' : speakerName(m, s.speaker) }))
   })
   return cues.map((c, i) => {
     const text = `${c.name ? `${c.name}: ` : ''}${c.text}`
-    return `${i + 1}\r\n${time(c.start)} --> ${time(Math.max(c.end, c.start + 0.3))}\r\n${wrap(text)}\r\n`
+    return `${i + 1}\r\n${time(c.start)} --> ${time(Math.max(c.end, c.start + 0.3))}\r\n${text.split('\n').map(wrap).join('\r\n')}\r\n`
   }).join('\r\n')
+}
+
+/** Original and translation in the same subtitles: both are cut into equally many parts */
+function side(s: Segment, other: string): { start: number; end: number; text: string }[] {
+  const own = split(s)
+  const theirs = split({ ...s, words: undefined, text: other })
+  const count = Math.max(own.length, theirs.length)
+  const tokens = [s.text, other].map((t) => t.trim().split(/\s+/))
+  return Array.from({ length: count }, (_, i) => ({
+    start: s.start + ((s.end - s.start) * i) / count, end: s.start + ((s.end - s.start) * (i + 1)) / count,
+    text: tokens.map((t) => t.slice(Math.round((t.length * i) / count), Math.round((t.length * (i + 1)) / count)).join(' ')).filter(Boolean).join('\n')
+  }))
 }
 
 const wrap = (text: string): string => {
@@ -226,8 +261,8 @@ export function zip(files: Record<string, string | Buffer>): Buffer {
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
-export function toDocx(m: Meeting): Buffer {
-  const body = document(m).map((b) => {
+export function toDocx(m: Meeting, words: Words = 'original'): Buffer {
+  const body = document(m, words).map((b) => {
     const style = { title: 'Title', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', bullet: 'ListParagraph', number: 'ListParagraph', todo: 'ListParagraph', p: '' }[b.kind]
     const depth = b.depth ?? 0
     const props = (style ? `<w:pStyle w:val="${style}"/>` : '') +
@@ -263,14 +298,14 @@ export function toDocx(m: Meeting): Buffer {
   })
 }
 
-export function exportMeeting(m: Meeting, format: 'md' | 'txt' | 'srt' | 'docx' | 'json'): string | Buffer {
+export function exportMeeting(m: Meeting, format: 'md' | 'txt' | 'srt' | 'docx' | 'json', words: Words = 'original'): string | Buffer {
   if (format === 'srt') {
     if (!m.transcript.segments.length) throw new Error('There is no transcript to make subtitles from yet.')
-    return toSrt(m)
+    return toSrt(m, words)
   }
-  if (format === 'docx') return toDocx(m)
+  if (format === 'docx') return toDocx(m, words)
   if (format === 'json') return JSON.stringify(m, null, 2)
-  return format === 'md' ? toMarkdown(document(m)) : toText(document(m))
+  return format === 'md' ? toMarkdown(document(m, words)) : toText(document(m, words))
 }
 
 /** A file name that every system accepts */

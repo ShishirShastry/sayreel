@@ -4,14 +4,14 @@ import type { Compositor, FrameInput } from './index'
 import { Captions, KeyCaps } from './labels'
 import { Covers, drawHighlights } from './masks'
 import { type Motion, motion, shrinkFor } from './motion'
-import { type Ctx, type Shadow, background, cover, drawShadow, heightOf, mix, shadow, widthOf } from './paint'
+import { type Ctx, type Layer, type Shadow, background, cover, drawShadow, heightOf, layer, mix, shadow, widthOf } from './paint'
 import { Pointer, clickEffects, pressAt } from './pointer'
 
 const clamp = (n: number, lo: number, hi: number): number => (n < lo ? lo : n > hi ? hi : n)
 /** Longest exposure, seconds, at full motion blur */
 const SHUTTER = 0.03
 const MAX_COPIES = 8
-const MAX_BLUR = 12
+const MAX_BLUR = 8
 
 export function createCompositor(project: VideoProject, cursor: CursorTrack, size: { width: number; height: number }): Compositor {
   const { style, crop } = project
@@ -48,9 +48,14 @@ export function createCompositor(project: VideoProject, cursor: CursorTrack, siz
   let frameShadow: Shadow | undefined
   let overlayShadow: Shadow | undefined
   let splitShadow: Shadow | undefined
+  let still: Layer | undefined
+  let stillOf = { time: NaN, x0: 0, y0: 0, x1: 0, y1: 0 }
+  let nook: Layer | undefined
 
   const view = newView()
   const probe = newView()
+  /** Where the recording is at each moment of the exposure */
+  const passes = Array.from({ length: MAX_BLUR }, newView)
   const xs = new Float32Array(MAX_COPIES)
   const ys = new Float32Array(MAX_COPIES)
   const spot = { x: 0, y: 0 }
@@ -72,25 +77,79 @@ export function createCompositor(project: VideoProject, cursor: CursorTrack, siz
   }
   const placeInView = (x: number, y: number): void => place(view, x, y)
 
-  /** Only the part inside the picture is drawn */
-  function drawScreen(ctx: Ctx, image: CanvasImageSource, v: View): void {
+  /** Which part of the recording shows, in its own pixels, and where it goes. Only the part inside the picture. */
+  function parts(image: CanvasImageSource, v: View): [number, number, number, number, number, number, number, number] | null {
     const x0 = Math.max(0, v.x)
     const y0 = Math.max(0, v.y)
     const x1 = Math.min(W, v.x + v.w)
     const y1 = Math.min(H, v.y + v.h)
-    if (x1 <= x0 || y1 <= y0) return
+    if (x1 <= x0 || y1 <= y0) return null
     const iw = widthOf(image)
     const ih = heightOf(image)
     const ku = v.uw / v.w
     const kv = v.vh / v.h
-    ctx.drawImage(
-      image,
+    return [
       (crop.x + (v.u + (x0 - v.x) * ku) * crop.width) * iw,
       (crop.y + (v.v + (y0 - v.y) * kv) * crop.height) * ih,
       (x1 - x0) * ku * crop.width * iw,
       (y1 - y0) * kv * crop.height * ih,
       x0, y0, x1 - x0, y1 - y0
-    )
+    ]
+  }
+
+  /** A video picture is turned into plain colours each time it is drawn. Once is enough for all passes of a blur. */
+  function converted(image: CanvasImageSource, copies: number): CanvasImageSource {
+    const iw = widthOf(image)
+    const ih = heightOf(image)
+    let [x0, y0, x1, y1] = [iw, ih, 0, 0]
+    for (let i = 0; i < copies; i++) {
+      const p = parts(image, passes[i])
+      if (!p) continue
+      x0 = Math.min(x0, p[0])
+      y0 = Math.min(y0, p[1])
+      x1 = Math.max(x1, p[0] + p[2])
+      y1 = Math.max(y1, p[1] + p[3])
+    }
+    x0 = Math.max(0, Math.floor(x0) - 2)
+    y0 = Math.max(0, Math.floor(y0) - 2)
+    x1 = Math.min(iw, Math.ceil(x1) + 2)
+    y1 = Math.min(ih, Math.ceil(y1) + 2)
+    if (x1 <= x0 || y1 <= y0) return image
+    // The same recorded picture is often shown more than once
+    const time = typeof VideoFrame !== 'undefined' && image instanceof VideoFrame ? image.timestamp : NaN
+    if (still && time === stillOf.time && x0 >= stillOf.x0 && y0 >= stillOf.y0 && x1 <= stillOf.x1 && y1 <= stillOf.y1) return still.canvas
+    stillOf = { time, x0, y0, x1, y1 }
+    if (still?.canvas.width !== iw || still.canvas.height !== ih) still = layer(iw, ih)
+    still.ctx.drawImage(image, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0)
+    return still.canvas
+  }
+
+  /** The average of all passes */
+  function drawPasses(ctx: Ctx, image: CanvasImageSource | null, copies: number, radius: number): void {
+    for (let i = 0; i < copies; i++) {
+      const v = passes[i]
+      if (radius > 0) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.roundRect(v.x, v.y, v.w, v.h, radius)
+        ctx.clip()
+      }
+      ctx.globalAlpha = 1 / (i + 1)
+      if (!image) {
+        ctx.fillStyle = '#17181d'
+        ctx.fillRect(v.x, v.y, v.w, v.h)
+      } else {
+        const p = parts(image, v)
+        if (p) ctx.drawImage(image, ...p)
+      }
+      if (radius > 0) ctx.restore()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  function drawBase(ctx: Ctx): void {
+    ctx.drawImage(back!, 0, 0)
+    if (frameShadow) drawShadow(ctx, frameShadow, view.x, view.y, view.w, view.h, 1)
   }
 
   function drawWindow(ctx: Ctx, t: number, input: FrameInput, split: number): void {
@@ -122,45 +181,51 @@ export function createCompositor(project: VideoProject, cursor: CursorTrack, siz
       const smear = (move - 3 * (S / 1080)) / move
       if (smear > 0 && move * smear > 0.5) {
         open = shutter * smear
-        copies = clamp(Math.ceil((move * smear) / 1.3), 2, MAX_BLUR)
+        copies = clamp(Math.ceil((move * smear) / 2), 2, MAX_BLUR)
       }
     }
+
+    // Sharp in the middle of the exposure when nothing moves; otherwise an average of the places it passes
+    if (copies === 1) Object.assign(passes[0], view)
+    else for (let i = 0; i < copies; i++) lookAt(t + (i / (copies - 1) - 0.5) * open, passes[i])
 
     if (!fills || copies > 1) {
       if (!back || (style.background.type === 'image' && input.image && backImage !== input.image)) {
         back = background(project, W, H, input.image)
         backImage = input.image
       }
-      ctx.drawImage(back, 0, 0)
-      if (!plain && style.shadow > 0) {
-        frameShadow ??= shadow(g.frame.width, g.frame.height, g.radius, S, clamp(style.shadow, 0, 1))
-        drawShadow(ctx, frameShadow, view.x, view.y, view.w, view.h, 1)
-      }
-    }
-
-    const image = input.screen && widthOf(input.screen) ? covers.apply(input.screen, t) : null
-    if (image) {
-      const scale = (view.w / view.uw / crop.width) / widthOf(image)
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = scale < 0.5 ? 'medium' : scale > 1.6 && copies === 1 ? 'high' : 'low'
-    }
-    for (let i = 0; i < copies; i++) {
-      // Sharp in the middle of the exposure when nothing moves; otherwise an average of the places it passes
-      const v = copies === 1 ? view : lookAt(t + (i / (copies - 1) - 0.5) * open, probe)
+      if (!plain && style.shadow > 0) frameShadow ??= shadow(g.frame.width, g.frame.height, g.radius, S, clamp(style.shadow, 0, 1))
       ctx.save()
-      ctx.globalAlpha = 1 / (i + 1)
-      if (!fills && radius > 0.3) {
+      if (frameShadow) {
+        // The shadow is not drawn where the recording covers it
+        let [x0, y0, x1, y1] = [0, 0, W, H]
+        for (let i = 0; i < copies; i++) {
+          const v = passes[i]
+          x0 = Math.max(x0, Math.ceil(v.x) + 1)
+          y0 = Math.max(y0, Math.ceil(v.y) + 1)
+          x1 = Math.min(x1, Math.floor(v.x + v.w) - 1)
+          y1 = Math.min(y1, Math.floor(v.y + v.h) - 1)
+        }
         ctx.beginPath()
-        ctx.roundRect(v.x, v.y, v.w, v.h, radius)
-        ctx.clip()
+        ctx.rect(0, 0, W, H)
+        if (x1 > x0 && y1 > y0) ctx.rect(x0, y0, x1 - x0, y1 - y0)
+        ctx.clip('evenodd')
       }
-      if (image) drawScreen(ctx, image, v)
-      else {
-        ctx.fillStyle = '#17181d'
-        ctx.fillRect(v.x, v.y, v.w, v.h)
-      }
+      drawBase(ctx)
       ctx.restore()
     }
+
+    let image = input.screen && widthOf(input.screen) ? covers.apply(input.screen, t) : null
+    let quality: ImageSmoothingQuality = 'low'
+    if (image) {
+      const scale = (view.w / view.uw / crop.width) / widthOf(image)
+      quality = scale < 0.5 ? 'medium' : scale > 1.6 && copies === 1 ? 'high' : 'low'
+      if (image === input.screen && (copies > 1 || (!fills && radius > 0.3))) image = converted(image, copies)
+    }
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = quality
+    drawPasses(ctx, image, copies, 0)
+    if (!fills && radius > 0.3) roundCorners(ctx, image, copies, radius, quality)
     ctx.imageSmoothingQuality = 'medium'
 
     drawHighlights(ctx, project, t, view, radius)
@@ -170,6 +235,46 @@ export function createCompositor(project: VideoProject, cursor: CursorTrack, siz
       ctx.lineWidth = Math.max(1, S / 1080)
       ctx.strokeStyle = 'rgba(255,255,255,.13)'
       ctx.stroke()
+    }
+  }
+
+  /** Cutting the whole picture to a round shape is slow. Only the four corners are drawn that way, on a small canvas. */
+  function roundCorners(ctx: Ctx, image: CanvasImageSource | null, copies: number, radius: number, quality: ImageSmoothingQuality): void {
+    for (const right of [0, 1]) {
+      for (const low of [0, 1]) {
+        let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+        for (let i = 0; i < copies; i++) {
+          const v = passes[i]
+          const r = Math.min(radius, v.w / 2, v.h / 2)
+          const x = right ? v.x + v.w - r : v.x
+          const y = low ? v.y + v.h - r : v.y
+          x0 = Math.min(x0, x)
+          y0 = Math.min(y0, y)
+          x1 = Math.max(x1, x + r)
+          y1 = Math.max(y1, y + r)
+        }
+        x0 = Math.max(0, Math.floor(x0) - 2)
+        y0 = Math.max(0, Math.floor(y0) - 2)
+        x1 = Math.min(W, Math.ceil(x1) + 2)
+        y1 = Math.min(H, Math.ceil(y1) + 2)
+        const w = x1 - x0
+        const h = y1 - y0
+        if (w <= 0 || h <= 0) continue
+        if (!nook || nook.canvas.width < w || nook.canvas.height < h) nook = layer(Math.max(w, nook?.canvas.width ?? 0), Math.max(h, nook?.canvas.height ?? 0))
+        const c = nook.ctx
+        c.save()
+        c.clearRect(0, 0, w, h)
+        c.beginPath()
+        c.rect(0, 0, w, h)
+        c.clip()
+        c.translate(-x0, -y0)
+        c.imageSmoothingQuality = 'medium'
+        drawBase(c)
+        c.imageSmoothingQuality = quality
+        drawPasses(c, image, copies, radius)
+        c.restore()
+        ctx.drawImage(nook.canvas, 0, 0, w, h, x0, y0, w, h)
+      }
     }
   }
 

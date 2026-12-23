@@ -82,7 +82,7 @@ try {
   })
   for (const t of ['light', 'dark']) {
     await theme(t)
-    for (const name of ['Home', 'Meetings', 'Dictation', 'Screen videos', 'Settings']) {
+    for (const name of ['Home', 'Meetings', 'Dictation', 'Videos', 'Screenshots', 'Settings']) {
       await step(`${name}, ${t}`, async () => {
         await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
         await page.locator('.page > *').first().waitFor()
@@ -91,16 +91,27 @@ try {
         await shot(`${name.toLowerCase().replace(' ', '-')}-${t}`)
       })
     }
-    for (const name of ['Voice', 'Models', 'Meetings', 'Videos', 'About']) {
+    for (const name of ['Models', 'Kinds of summary', 'Video recording', 'Permissions', 'Files', 'About Sayreel']) {
       await step(`settings, ${name}, ${t}`, async () => {
-        await page.getByRole('group', { name: 'Part of the settings' }).getByRole('button', { name }).click()
+        await page.getByRole('region', { name: 'Advanced' }).getByRole('button', { name: new RegExp(`^${name}`) }).click()
+        await page.getByRole('heading', { name, level: 1 }).waitFor()
         await page.waitForTimeout(300)
-        await shot(`settings-${name.toLowerCase()}-${t}`)
+        await shot(`settings-${name.toLowerCase().replaceAll(' ', '-')}-${t}`)
+        await page.locator('.page').getByRole('button', { name: 'Settings', exact: true }).click()
       })
     }
+    for (const name of ['Style', 'Words', 'Snippets', 'Keys', 'History']) {
+      await step(`dictation, ${name}, ${t}`, async () => {
+        await page.getByRole('navigation').getByRole('button', { name: 'Dictation', exact: true }).click()
+        await page.getByRole('group', { name: 'Part of dictation' }).getByRole('button', { name }).click()
+        await page.waitForTimeout(300)
+        await shot(`dictation-${name.toLowerCase()}-${t}`)
+      })
+    }
+    await page.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click()
   }
   await step('a kind of summary can be added', async () => {
-    await page.getByRole('group', { name: 'Part of the settings' }).getByRole('button', { name: 'Meetings' }).click()
+    await page.getByRole('button', { name: /^Kinds of summary/ }).click()
     await page.getByRole('button', { name: 'New kind' }).click()
     await page.getByLabel('Name', { exact: true }).fill('Customer call')
     await page.getByLabel('What it should contain').fill('What the customer needs.')
@@ -111,7 +122,7 @@ try {
   await step('nothing is cut off at 900 px', async () => {
     await theme('light')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=main')).setContentSize(900, 600))
-    for (const name of ['Home', 'Settings', 'Meetings', 'Dictation', 'Screen videos']) {
+    for (const name of ['Home', 'Settings', 'Meetings', 'Dictation', 'Videos', 'Screenshots']) {
       await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
       await page.waitForTimeout(400)
       await shot(`${name.toLowerCase().replace(' ', '-')}-900`)
@@ -122,7 +133,7 @@ try {
   await step('no part of the settings is cut off at 900 px', async () => {
     for (const t of ['light', 'dark']) {
       await theme(t)
-      for (const name of ['general', 'speech', 'models', 'meetings', 'recorder', 'about']) {
+      for (const name of ['general', 'speech', 'models', 'templates', 'recorder', 'permissions', 'storage', 'about']) {
         await page.evaluate((n) => window.sayreel.invoke('app:navigate', `settings/${n}`), name)
         await page.waitForTimeout(250)
         await shot(`settings-${name}-900-${t}`)
@@ -151,7 +162,7 @@ try {
     await page.getByText('Used once Sayreel restarts').waitFor()
     await page.locator('.move').scrollIntoViewIfNeeded()
     await shot('settings-move')
-    await page.evaluate(() => window.sayreel.invoke('app:navigate', 'settings/general'))
+    await page.evaluate(() => window.sayreel.invoke('app:navigate', 'settings/storage'))
     await page.waitForTimeout(300)
     await page.locator('.move').scrollIntoViewIfNeeded()
     await shot('settings-files')

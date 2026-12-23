@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, type PointerEvent } from 'react'
 import { mediaUrl } from '@shared/api'
 import type { Meeting } from '@shared/types'
-import { Button, Switch, time } from '@/ui'
+import { Button, Menu, time } from '@/ui'
 import { edits, markAt, segmentAt, silences, speakerKeys, type Draft } from './logic'
 import { Icon, typing } from './parts'
 import { player, rates, say, usePlayer } from './state'
@@ -124,17 +124,16 @@ export function PlayerBar({ draft, meeting }: { draft: Draft; meeting: Meeting }
         onSeeked={() => player.tick()}
       />
       <Button kind="primary" icon className="mt-play" disabled={!available} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (space)' : 'Play (space)'} onClick={player.toggle}><Icon name={playing ? 'pause' : 'play'} solid={!playing} /></Button>
-      <Button kind="quiet" icon disabled={!available} aria-label="Back 5 seconds" title="Back 5 seconds (left arrow)" onClick={() => player.by(-5)}><Icon name="back5" /></Button>
-      <Button kind="quiet" icon disabled={!available} aria-label="Forward 5 seconds" title="Forward 5 seconds (right arrow)" onClick={() => player.by(5)}><Icon name="on5" /></Button>
-      <Clock duration={duration} />
       <Timeline meeting={meeting} duration={duration} />
+      <Clock duration={duration} />
       {file ? (
-        <>
-          <select className="mt-select" aria-label="Speed" title="Speed ( [ and ] )" value={rate} onChange={(e) => player.rate(Number(e.target.value))}>
-            {rates.map((r) => <option key={r} value={r}>{r}x</option>)}
-          </select>
-          <label className="mt-skip"><Switch checked={skip} label="Skip silence" onChange={(v) => usePlayer.setState({ skip: v })} />Skip silence</label>
-        </>
+        <Menu label="Playback" button={`${rate}×`} buttonClass="btn quiet mt-rate" disabled={!available} items={[
+          ...rates.map((r) => ({ label: `${r}×`, checked: r === rate, onSelect: () => player.rate(r) })),
+          '-',
+          { label: 'Skip silence', checked: skip, onSelect: () => usePlayer.setState({ skip: !skip }) },
+          { label: 'Back 5 seconds', onSelect: () => player.by(-5) },
+          { label: 'Forward 5 seconds', onSelect: () => player.by(5) }
+        ]} />
       ) : <span className="hint">The audio was not kept.</span>}
     </footer>
   )

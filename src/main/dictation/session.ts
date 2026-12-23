@@ -19,7 +19,7 @@ export interface Parts {
   active: (on: boolean) => void
   now?: () => number
   /** Milliseconds; shorter in tests */
-  waits?: { audioDone?: number; polish?: number; done?: number; problem?: number; longest?: number }
+  waits?: { audioDone?: number; polish?: number; translate?: number; done?: number; problem?: number; longest?: number }
 }
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -42,13 +42,14 @@ export class Dictation {
   private said: string[] = []
   private audioEnd?: (error?: string) => void
   private micError?: string
+  private untranslated?: string
   private timer?: ReturnType<typeof setTimeout>
   private limit?: ReturnType<typeof setTimeout>
   private readonly waits
   private readonly now: () => number
 
   constructor(private readonly parts: Parts) {
-    this.waits = { audioDone: 4000, polish: 20_000, done: 1400, problem: 5000, longest: 20 * 60_000, ...parts.waits }
+    this.waits = { audioDone: 4000, polish: 20_000, translate: 60_000, done: 1400, problem: 5000, longest: 20 * 60_000, ...parts.waits }
     this.now = parts.now ?? Date.now
   }
 
@@ -157,6 +158,7 @@ export class Dictation {
       const raw = segments.map((s) => s.text.trim()).filter(Boolean).join(' ')
       if (!raw) return this.end(this.micError ? { phase: 'error', message: this.micError } : { phase: 'done', message: 'No words were heard.' })
       const app = await front
+      this.untranslated = undefined
       const text = await this.polish(raw, app)
       if (run !== this.run) return
       // From here on the text is on its way and Escape belongs to the other app again.
@@ -164,7 +166,7 @@ export class Dictation {
       const result = await this.parts.insert(text, app)
       this.parts.save({ id: crypto.randomUUID(), createdAt: new Date(this.now()).toISOString(), raw, text, app, duration, inserted: result.ok })
       if (run !== this.run) return
-      this.end({ phase: 'done', text, message: result.ok ? this.micError : `Copied. Paste it yourself. ${result.reason ?? ''}`.trim() })
+      this.end({ phase: 'done', text, message: result.ok ? this.untranslated ?? this.micError : `Copied. Paste it yourself. ${result.reason ?? ''}`.trim() })
     } catch (error) {
       if (run !== this.run) return
       console.error('Dictation failed:', error)
@@ -185,7 +187,18 @@ export class Dictation {
         console.error('Polishing failed:', error)
       }
     }
-    return applySnippets(text, d.snippets)
+    const written = applySnippets(text, d.snippets)
+    if (!d.translateTo) return written
+    const stop = new AbortController()
+    try {
+      const translated = await within(service.translateText(written, d.translateTo, { dictionary, signal: stop.signal }), this.waits.translate)
+      if (translated !== late && translated.trim()) return translated
+      stop.abort(new Error('The translation took too long.'))
+    } catch (error) {
+      console.error('Translating failed:', error)
+    }
+    this.untranslated = 'It could not be translated, so these are your own words.'
+    return written
   }
 
   cancel(): void {

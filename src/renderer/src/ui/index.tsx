@@ -1,6 +1,7 @@
 /*
  * Controls for every page. Import from '@/ui'.
  *   Button, Field, Switch, Segmented, Slider, Progress, Empty, time(seconds)
+ *   Tabs      like Segmented, but quiet words with a line: the parts of one page
  *   Icon      <Icon name="trash" size={16} />            names are in ./icons.tsx
  *   Popover   <Popover label="Filter" button="Filter">...</Popover>        children may be (close) => ...
  *   Menu      <Menu label="More" items={[{ label: 'Delete', icon: 'trash', danger: true, onSelect }, '-']} />
@@ -42,6 +43,18 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     </div>
   )
 }
+
+/** The parts of one page, as quiet words. */
+export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="tabs" role="group" aria-label={label}>
+      {options.map(([v, text]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}
+    </div>
+  )
+}
+
+/** Keys as small caps, such as Ctrl Shift 2 */
+export const Kbd = ({ keys }: { keys: string[] }) => <span className="keys">{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</span>
 
 export const Slider = ({ value, min = 0, max = 1, step = 0.01, onChange, label }: { value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void; label: string }) => (
   <input type="range" className="slider" aria-label={label} {...{ value, min, max, step }} onChange={(e) => onChange(Number(e.target.value))} />

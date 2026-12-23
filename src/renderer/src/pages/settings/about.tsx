@@ -13,18 +13,18 @@ export function About() {
   useEffect(() => void import('./licences.json').then((m) => setData(m.default)), [])
   return (
     <>
-      <div className="card about">
+      <div className="about">
         <Mark size={56} />
         <div>
           <h2>Sayreel {info?.version}</h2>
-          <p className="hint">Free, and made to run on your own computer. Your recordings, notes and videos stay here. The only thing it fetches from the internet is the models you choose to download.</p>
+          <p className="hint">Free, and made to run on your own computer. Nothing you record leaves it.</p>
         </div>
       </div>
-      <div className="card"><Row title="First steps" hint="Go through permissions and models again."><Button onClick={() => go('setup')}>Start</Button></Row></div>
+      <div className="rows"><Row title="First steps" hint="Go through permissions and models again."><Button onClick={() => go('setup')}>Start</Button></Row></div>
       <section>
         <h2>Parts made by others</h2>
         <p className="hint">Sayreel is built from these free parts. Thank you to the people who make them.</p>
-        <div className="card licences">
+        <div className="rows licences">
           {data?.parts.map((p) => (
             <details key={`${p.name} ${p.version}`}>
               <summary><span>{p.name}</span><span className="hint">{p.version}</span><span className="hint">{p.license}</span></summary>

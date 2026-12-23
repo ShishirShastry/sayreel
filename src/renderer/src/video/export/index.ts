@@ -2,9 +2,15 @@ import type { CursorTrack, VideoProject } from '@shared/types'
 import type { MicProfile } from './audio/clean'
 
 export { exportShape } from './size'
+export { canMake } from './encoders'
+
+/** mp4 is H.264, hevc is an MP4 file too; m4a and wav are the sound alone */
+export type ExportFormat = 'mp4' | 'hevc' | 'webm' | 'mov' | 'gif' | 'm4a' | 'wav'
+export const fileKind = (format: ExportFormat): 'mp4' | 'webm' | 'mov' | 'gif' | 'm4a' | 'wav' => (format === 'hevc' ? 'mp4' : format)
+export const soundOnly = (format: ExportFormat): boolean => format === 'm4a' || format === 'wav'
 
 export interface ExportOptions {
-  format: 'mp4' | 'gif'
+  format: ExportFormat
   height: 720 | 1080 | 1440 | 2160
   fps: 15 | 24 | 30 | 60
   quality: 'small' | 'good' | 'best'

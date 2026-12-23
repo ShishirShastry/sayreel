@@ -3,7 +3,7 @@ import { mediaUrl } from '@shared/api'
 import type { VideoProjectListItem } from '@shared/types'
 import { invoke, on } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, confirm, Dialog, Empty, Field, Icon, Menu, time, toastError } from '@/ui'
+import { Button, confirm, Dialog, Field, Icon, Menu, time, toastError } from '@/ui'
 
 /** Imported and recovered videos have no picture yet, so take one from the video. */
 async function makeThumbnail(id: string): Promise<void> {
@@ -71,8 +71,9 @@ export function Library() {
   if (!items) return null
   return (
     <section aria-label="Your videos">
-      <h2>Your videos</h2>
-      {!items.length && <Empty title="No videos yet"><p>Your recordings appear here. They stay on this computer.</p></Empty>}
+      <header className="rec-head"><h2>Your videos</h2>
+        <Button kind="quiet" onClick={() => void invoke('projects:importVideo').then((id) => { if (id) go(`editor/${id}`) }).catch(toastError)}>Open a video file</Button></header>
+      {!items.length && <p className="hint">They show up here and stay on this computer.</p>}
       <ul className="rec-list">
         {items.map((item) => (
           <li key={item.id} className="rec-item">

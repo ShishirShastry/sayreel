@@ -1,33 +1,53 @@
-.dict { max-width: 860px; margin: 0 auto; display: grid; gap: var(--s-5); }
-.dict header { display: flex; align-items: end; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
-.dict header p, .dict .sub { color: var(--ink-2); }
-.dict .card { padding: var(--s-5); display: grid; gap: var(--s-4); align-content: start; }
-.dict .dict-row { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
-.dict .dict-row > .grow { flex: 1; min-width: 0; }
-.dict .spread { justify-content: space-between; }
-.dict textarea.input { resize: vertical; line-height: 1.55; }
-.dict-try textarea.input { min-height: 132px; font-size: 16px; }
-.dict-start { min-height: 44px; padding: 0 var(--s-5); font-size: 15px; }
-.dict kbd { display: inline-block; min-width: 24px; padding: 2px 7px; text-align: center; font: 600 12.5px var(--font); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--bg); }
-.dict-keys { display: inline-flex; gap: 4px; }
-.dict-note { padding: var(--s-3) var(--s-4); border-radius: var(--r-m); background: var(--sunken); color: var(--ink-2); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.dict { max-width: 680px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.dict header { display: grid; gap: var(--s-3); }
+.dict .tabs { border-bottom: 1px solid var(--line); }
+.dict .tabs button { margin-bottom: -1px; }
+.dict .sub { color: var(--ink-2); }
+.dict section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-content: start; }
+.dict-row { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.dict-row > .grow { flex: 1; min-width: 0; }
+.dict-row.spread { justify-content: space-between; }
+.dict textarea.input { resize: vertical; line-height: 1.6; }
+
+.dict section.dict-try { justify-items: center; gap: var(--s-3); }
+.dict-try > textarea.input { min-height: 116px; margin-top: var(--s-4); padding: 14px 18px; border-color: var(--line); border-radius: var(--r-l); font-size: 16px; }
+.dict-start { display: grid; justify-items: center; gap: var(--s-3); padding: 0; border: 0; border-radius: var(--r-l); background: none; }
+.dict-start > span { position: relative; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 2px rgb(90 25 10 / 20%), 0 10px 24px color-mix(in srgb, var(--accent) 22%, transparent); transition: transform 0.2s var(--ease), background var(--quick), filter var(--quick); }
+.dict-start:hover:not(:disabled) > span { filter: brightness(0.95); transform: scale(1.03); }
+.dict-start:active:not(:disabled) > span { transform: scale(0.97); }
+.dict-start:focus-visible { outline: none; }
+.dict-start:focus-visible > span { outline: 2px solid var(--focus); outline-offset: 4px; }
+.dict-start.working > span { background: var(--sunken); color: var(--ink-2); box-shadow: none; }
+.dict-start.listening > span::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); animation: dict-ring 1.8s var(--ease) infinite; }
+@keyframes dict-ring { from { opacity: 0.7; } to { opacity: 0; transform: scale(1.4); } }
+.dict-start > strong { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.dict-turning { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--ink); animation: dict-spin 0.8s linear infinite; }
+@keyframes dict-spin { to { transform: rotate(1turn); } }
+.dict-or { display: flex; align-items: center; gap: 6px; }
+.dict-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); width: 100%; min-height: 34px; font-size: 13px; }
+.dict-in { display: flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+.dict-in .input { width: auto; min-height: 30px; padding-block: 3px; padding-left: 6px; border-color: transparent; background-color: transparent; font-weight: 520; }
+.dict-in .input:hover { background-color: var(--hover); border-color: transparent; }
+
+.dict .dict-model { padding: var(--s-4) var(--s-5) var(--s-5); border-radius: var(--r-l); background: var(--sunken); }
+.dict-note { width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-m); background: var(--sunken); color: var(--ink-2); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .dict-note.bad { background: var(--accent-soft); color: var(--ink); }
 .dict-setting { display: grid; grid-template-columns: 1fr auto; gap: var(--s-1) var(--s-4); align-items: center; }
 .dict-setting + .dict-setting { border-top: 1px solid var(--line); padding-top: var(--s-4); }
 .dict-setting > small { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; }
 .dict-setting > small.bad { color: var(--danger); }
-.dict-numbers { display: flex; gap: var(--s-6); flex-wrap: wrap; }
-.dict-numbers strong { display: block; font-size: 22px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
-.dict-numbers span { color: var(--ink-2); font-size: 13px; }
 .dict-compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
-.dict-after { padding: 5px 10px; background: var(--sunken); border: 1px solid transparent; border-radius: var(--r-s); white-space: pre-wrap; line-height: 1.55; min-height: 104px; }
+.dict-after { padding: 7px 12px; background: var(--sunken); border-radius: var(--r-s); white-space: pre-wrap; line-height: 1.6; min-height: 104px; }
 .dict-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.dict-list > li { padding: var(--s-3) 0; border-top: 1px solid var(--line); display: flex; gap: var(--s-3); align-items: center; }
+.dict-list > li { min-height: 46px; padding: var(--s-2) 0; border-top: 1px solid var(--line); display: flex; gap: var(--s-1); align-items: center; }
 .dict-list > li:first-child { border-top: 0; }
-.dict-list.entries > li { align-items: start; }
+.dict-list strong { font-weight: 520; }
+.dict-list .input { width: auto; border-color: transparent; background-color: transparent; }
+.dict-list .input:hover { background-color: var(--hover); border-color: transparent; }
+.dict-list.entries > li { align-items: start; padding: var(--s-3) 0; }
 .dict-list .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dict-list small { color: var(--ink-2); font-size: 12.5px; }
 .dict-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.dict-chips span { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; background: var(--sunken); border-radius: 14px; }
-.dict-chips button { border: 0; background: none; width: 24px; height: 24px; border-radius: 50%; color: var(--ink-2); }
-.dict-chips button:hover { background: var(--line); }
+.dict-chips span { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 3px 0 12px; background: var(--sunken); border-radius: 15px; }
+.dict-chips button { border: 0; background: none; width: 24px; height: 24px; border-radius: 50%; color: var(--ink-3); }
+.dict-chips button:hover { background: var(--press); color: var(--ink); }

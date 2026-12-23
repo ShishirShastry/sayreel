@@ -2,7 +2,7 @@ import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
 import type { EventName, Events, RequestName, Requests } from '@shared/api'
 import type { DeepPartial, Settings } from '@shared/types'
 
-export type WindowName = 'main' | 'dictation-overlay' | 'meeting-capture' | 'recorder-capture' | 'recorder-bar' | 'region-picker'
+export type WindowName = 'main' | 'dictation-overlay' | 'meeting-capture' | 'recorder-capture' | 'recorder-bar' | 'region-picker' | 'shot-preview'
 
 /** What each feature gets from the shell. Features talk to each other only through the services below. */
 export interface Context {
@@ -60,13 +60,36 @@ export interface TextService {
   /** Always works: rules only when there is no model. "um", "2 actually 3", spoken lists, punctuation, dictionary spelling. */
   polish(raw: string, options: { style: import('@shared/types').DictationStyle; app?: string; dictionary?: string[]; useModel?: boolean }): Promise<string>
   /** Always works: picked sentences when there is no model */
-  summarize(meeting: import('@shared/types').Meeting, template: import('@shared/types').SummaryTemplate): Promise<{
+  summarize(meeting: import('@shared/types').Meeting, template: import('@shared/types').SummaryTemplate, options?: { language?: string }): Promise<{
     title?: string
     summary: import('@shared/types').Summary
     actions: import('@shared/types').ActionItem[]
   }>
   ask(question: string, meetings: import('@shared/types').Meeting[]): Promise<import('@shared/types').AskAnswer>
   templates(): import('@shared/types').SummaryTemplate[]
+  /**
+   * One line after the other, each with its neighbours in mind. Every segment gets a line; a doubtful one carries `check`.
+   * onLine: called for each finished line, so that work can be kept and carried on later (`have`).
+   * Rejects when no model is installed, when the model fails for good, or when stopped.
+   */
+  translate(segments: Pick<import('@shared/types').Segment, 'id' | 'text'>[], options: TranslateOptions): Promise<import('@shared/types').Translation>
+  /** For short texts such as dictation. Line breaks stay. Rejects when it can't be done. */
+  translateText(text: string, to: string, options?: { dictionary?: string[]; signal?: AbortSignal }): Promise<string>
+}
+
+export interface TranslateOptions {
+  /** Language codes */
+  to: string
+  from?: string
+  /** Words that stay as they are written */
+  dictionary?: string[]
+  /** Names of the people, kept between languages that share an alphabet */
+  names?: string[]
+  /** Lines from an earlier run; those that still match are kept */
+  have?: import('@shared/types').Translation
+  onLine?: (id: string, line: import('@shared/types').TranslatedLine) => void
+  onProgress?: (done: number, total: number) => void
+  signal?: AbortSignal
 }
 
 /** Each feature's src/main/<feature>/index.ts exports this as `register`. */

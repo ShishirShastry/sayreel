@@ -1,0 +1,10 @@
+.shot-pop { position: fixed; inset: 0; padding: 16px; display: grid; align-items: end; }
+.shot-pop-card { display: grid; gap: var(--s-1); padding: 6px; border-radius: var(--r-l); background: var(--surface); box-shadow: 0 0 0 0.5px var(--line-strong), 0 4px 14px rgb(20 18 14 / 22%); animation: shot-in 0.22s var(--ease); }
+@keyframes shot-in { from { opacity: 0; transform: translateY(14px); } }
+.shot-pop-picture { height: 146px; padding: 0; border: 0; border-radius: 13px; background: var(--sunken); overflow: hidden; }
+.shot-pop-picture img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot-pop-actions { display: flex; align-items: center; justify-content: space-between; }
+.shot-pop-actions .btn { padding: 0 10px; font-size: 13px; }
+.shot-pop-text { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); }
+.shot-pop-text > span { flex: 1; }
+.shot-pop-left { font-size: 26px; font-weight: 640; font-variant-numeric: tabular-nums; }

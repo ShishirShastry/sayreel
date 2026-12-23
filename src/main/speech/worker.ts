@@ -1,12 +1,12 @@
 /** Runs in its own process (see process.ts): recognition, or opening a downloaded archive. */
 import { createWriteStream } from 'node:fs'
 import { mkdir, open, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { checkRanges, decodeRange } from './bz2'
 import { detector, Engine } from './engine'
 import type { FromUnpacker, FromWorker, ModelFiles, ToUnpacker, ToWorker } from './protocol'
 import { Queue } from './queue'
-import { Session } from './session'
+import { PAUSE, Session } from './session'
 import { TarReader } from './tar'
 
 const port = process.parentPort
@@ -47,8 +47,8 @@ function recognition(): void {
       const session = load(model).then(
         (e) =>
           new Session(
-            { recognize: (...a) => e.recognize(...a), print: (s) => e.print(s), detect: detector(model.vad, options.live ? 0.55 : 0.35) },
-            queue, options, job, send
+            { recognize: (...a) => e.recognize(...a), print: (s) => e.print(s), detect: detector(model.vad, options.live ? PAUSE.live : PAUSE.file, options.live ? 0.4 : 0.25) },
+            queue, { ...options, byLanguage: model.kind === 'whisper' || model.kind === 'qwen' }, job, send
           )
       )
       const last = session.then(() => {})
@@ -107,9 +107,10 @@ function unpacking(): void {
     checkRanges(m.ranges)
     await mkdir(m.folder, { recursive: true })
     const wanted = new Set(m.files)
+    for (const f of m.files) await mkdir(dirname(join(m.folder, f)), { recursive: true })
     const tar = new TarReader((path) => {
-      const name = path.split('/').at(-1)!
-      return wanted.has(name) && path.split('/').length === 2 ? join(m.folder, name) : null
+      const name = path.replace(/^\.\//, '').split('/').slice(1).join('/')
+      return wanted.has(name) ? join(m.folder, name) : null
     })
     const buffer = Buffer.alloc(4 << 20)
     for (const part of m.parts) {

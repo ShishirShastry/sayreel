@@ -13,7 +13,7 @@ export function exportShape(project: VideoProject, { format, height: short, fps,
     const { width, height } = outputSize(project, 1e5) // large, so that rounding does not bend the shape
     size = { width: short, height: Math.round((short * height) / width / 2) * 2 }
   }
-  if (format === 'mp4') return { ...fitSize(size, fps), fps }
+  if (format !== 'gif') return { ...fitSize(size, fps), fps }
   const scale = Math.min(1, { small: 640, good: 960, best: 1280 }[quality] / Math.max(size.width, size.height))
   return { width: Math.round(size.width * scale), height: Math.round(size.height * scale), fps: fps > 15 ? 24 : 15 }
 }

@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DictationEntry, DictationState } from '@shared/types'
 import { invoke, on } from '@/lib/api'
-import { Button, Segmented } from '@/ui'
+import { Icon, Kbd, Tabs } from '@/ui'
 import { HistoryTab } from './history'
 import { showHoldKey, showKeys } from './keys'
-import { ModelOffer, useSettings } from './parts'
-import { Keys, Shortcuts } from './shortcuts'
+import { ModelOffer, useSettings, WriteIn } from './parts'
+import { Shortcuts } from './shortcuts'
 import { StyleTab } from './style'
 import { usage } from './usage'
-import { WordsTab } from './words'
+import { SnippetsTab, WordsTab } from './words'
 import './dictation.css'
 
-const tabs = [['speak', 'Dictate'], ['style', 'Style'], ['words', 'Words'], ['history', 'History']] as const
+const tabs = [['speak', 'Dictate'], ['style', 'Style'], ['words', 'Words'], ['snippets', 'Snippets'], ['keys', 'Keys'], ['history', 'History']] as const
+type Tab = (typeof tabs)[number][0]
+const isTab = (v?: string): v is Tab => tabs.some(([t]) => t === v)
 
-export default function Page(_: { id?: string }) {
+export default function Page({ id }: { id?: string }) {
   const [settings, save] = useSettings()
-  const [tab, setTab] = useState<(typeof tabs)[number][0]>('speak')
+  const [tab, setTab] = useState<Tab>(isTab(id) ? id : 'speak')
   const [entries, setEntries] = useState<DictationEntry[]>([])
   const [state, setState] = useState<DictationState>({ phase: 'idle' })
   const [mac, setMac] = useState(navigator.platform.startsWith('Mac'))
@@ -42,39 +44,38 @@ export default function Page(_: { id?: string }) {
   }
   const { words, minutesSaved, count } = usage(entries)
   const { toggleShortcut, holdKey } = settings.dictation
+  const listening = state.phase === 'listening'
+  const label = listening ? 'Stop and insert' : state.phase === 'working' ? 'Writing' : 'Start dictating'
   return (
     <div className="dict">
       <header>
-        <div><h1>Dictation</h1><p>Speak in any app and the text appears at your cursor.</p></div>
-        <Segmented label="Part of dictation" value={tab} options={tabs} onChange={setTab} />
+        <h1>Dictation</h1>
+        <Tabs<Tab> label="Part of dictation" value={tab} options={tabs} onChange={setTab} />
       </header>
       {tab === 'speak' && (
         <>
           <ModelOffer wanted={settings.speechModel} />
-          <section className="card dict-try">
-            <div className="dict-row">
-              <Button kind="primary" className="dict-start" disabled={state.phase === 'working'} onMouseDown={(e) => e.preventDefault()} onClick={start}>
-                {state.phase === 'listening' ? 'Stop and insert' : state.phase === 'working' ? 'Writing' : 'Start dictating'}
-              </Button>
-              <span className="sub">or press</span><Keys names={showKeys(toggleShortcut, mac)} />
-              {holdKey && <><span className="sub">or hold</span><Keys names={[showHoldKey(holdKey, mac)]} /></>}
-            </div>
-            <textarea ref={box} className="input" aria-label="Try it here" placeholder="Try it here. Start, say a sentence, and stop." value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <section className="dict-try">
+            <button type="button" className={`dict-start ${state.phase}`} disabled={state.phase === 'working'} onMouseDown={(e) => e.preventDefault()} onClick={start}>
+              <span>{listening ? <Icon name="stop" size={30} fill="currentColor" /> : state.phase === 'working' ? <i className="dict-turning" /> : <Icon name="dictation" size={32} />}</span>
+              <strong>{label}</strong>
+            </button>
+            <p className="sub dict-or">
+              {holdKey ? <>Hold <Kbd keys={[showHoldKey(holdKey, mac)]} /> or press</> : 'In any app, press'} <Kbd keys={showKeys(toggleShortcut, mac)} />
+            </p>
             {state.message && <div className={`dict-note ${state.phase === 'error' ? 'bad' : ''}`} role="status">{state.message}</div>}
+            <textarea ref={box} className="input" aria-label="Try it here" placeholder="Try it here. Start, say a sentence, and stop." value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <div className="dict-foot">
+              <WriteIn settings={settings} save={save} />
+              {count > 0 && <span className="sub">{words.toLocaleString()} {words === 1 ? 'word' : 'words'} dictated{minutesSaved > 0 && `, about ${minutesSaved.toLocaleString()} min saved`}</span>}
+            </div>
           </section>
-          <Shortcuts settings={settings} save={save} mac={mac} />
-          {count > 0 && (
-            <section className="card">
-              <div className="dict-numbers">
-                <div><strong>{words.toLocaleString()}</strong><span>{words === 1 ? 'word' : 'words'} dictated</span></div>
-                <div><strong>{minutesSaved.toLocaleString()}</strong><span>{minutesSaved === 1 ? 'minute' : 'minutes'} saved, compared with typing 40 words a minute</span></div>
-              </div>
-            </section>
-          )}
         </>
       )}
       {tab === 'style' && <StyleTab settings={settings} save={save} />}
       {tab === 'words' && <WordsTab settings={settings} save={save} />}
+      {tab === 'snippets' && <SnippetsTab settings={settings} save={save} />}
+      {tab === 'keys' && <Shortcuts settings={settings} save={save} mac={mac} />}
       {tab === 'history' && <HistoryTab entries={entries} settings={settings} save={save} />}
     </div>
   )

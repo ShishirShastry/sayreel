@@ -57,19 +57,17 @@ export function Mic() {
   if (!settings) return null
   const lost = micId && mics.length > 0 && !mics.some((m) => m.deviceId === micId)
   return (
-    <div className="card">
-      <Row title="Microphone" hint={lost ? 'The chosen microphone is not connected.' : 'Used for meetings, dictation and videos.'}>
+    <div className="rows">
+      <Row title="Microphone" hint={lost ? 'The chosen microphone is not connected.' : testing ? 'Say something. The bar should move.' : undefined}>
+        {testing && <div className="level" aria-hidden="true"><div ref={bar} /></div>}
         <select className="input" aria-label="Microphone" value={micId ?? ''} onChange={(e) => void save({ micId: e.target.value || null })}>
           <option value="">Same as the system</option>
           {mics.map((m, i) => <option key={m.deviceId} value={m.deviceId}>{m.label || `Microphone ${i + 1}`}</option>)}
           {lost && <option value={micId}>Not connected</option>}
         </select>
+        <Button kind="quiet" aria-label={testing ? 'Stop the test' : 'Test the microphone'} onClick={() => setTesting(!testing)}>{testing ? 'Stop' : 'Test'}</Button>
       </Row>
-      <Row title="Test" hint={testing ? 'Say something. The bar should move.' : 'See whether your microphone picks you up.'}>
-        {testing && <div className="level" aria-hidden="true"><div ref={bar} /></div>}
-        <Button onClick={() => setTesting(!testing)}>{testing ? 'Stop' : 'Test'}</Button>
-      </Row>
-      <Row title="Language you speak" hint="Choose one if the text often comes out in the wrong language.">
+      <Row title="Language you speak" hint="Choose one if text comes out in the wrong language.">
         <select className="input" aria-label="Language you speak" value={settings.language} onChange={(e) => void save({ language: e.target.value })}>
           <option value="auto">Detect it</option>
           {languages.map(([c, n]) => <option key={c} value={c}>{n}</option>)}

@@ -1,36 +1,42 @@
 /* Warm paper, ink and one vermilion accent, like a stamped notebook. Use these tokens, never raw colours. */
 :root {
   color-scheme: light;
-  --bg: #f6f5f2; --surface: #fffefb; --sunken: #ecebe6; --line: #dcdad2; --line-strong: #c3c0b5;
-  --ink: #1d1c1a; --ink-2: #5a5852; --ink-3: #75726a;
-  --accent: #c8371f; --accent-ink: #fff; --accent-soft: #f7e3dd;
-  --ok: #23703f; --warn: #8a5a00; --danger: #b3261e;
-  --r-s: 6px; --r-m: 10px; --r-l: 14px;
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
-  --shadow: 0 1px 2px rgb(30 25 15 / 6%), 0 6px 20px rgb(30 25 15 / 7%);
+  --bg: #fbf9f5; --surface: #fffefc; --sunken: #f3f0ea; --line: #ebe7de; --line-strong: #d2ccc0;
+  --ink: #211f1b; --ink-2: #5e5a52; --ink-3: #716c63;
+  --accent: #c8371f; --accent-ink: #fff; --accent-soft: #fcede7;
+  --ok: #23703f; --warn: #855700; --danger: #b3261e;
+  /* Tints of the ink, laid over any surface */
+  --hover: rgb(60 45 20 / 5%); --press: rgb(60 45 20 / 9%); --focus: #6b655a;
+  --r-s: 8px; --r-m: 12px; --r-l: 18px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 36px; --s-7: 56px;
+  --shadow-1: 0 0 0 1px rgb(60 45 20 / 6%), 0 1px 2px rgb(60 45 20 / 7%);
+  --shadow: 0 0 0 0.5px rgb(60 45 20 / 8%), 0 2px 6px rgb(60 45 20 / 5%), 0 14px 36px rgb(60 45 20 / 11%);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); --quick: 0.14s var(--ease);
   --font: -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Inter, Cantarell, Ubuntu, 'Noto Sans', sans-serif;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Ubuntu Mono', monospace;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #191816; --surface: #22211e; --sunken: #121110; --line: #35332f; --line-strong: #504d46;
-  --ink: #f1efe9; --ink-2: #b6b2a7; --ink-3: #96928a;
-  --accent: #f0694f; --accent-ink: #1d0a05; --accent-soft: #43231b;
+  --bg: #1b1a18; --surface: #252421; --sunken: #151412; --line: #302e2a; --line-strong: #4b4841;
+  --ink: #f2efe8; --ink-2: #b9b4a8; --ink-3: #9a958a;
+  --accent: #f0694f; --accent-ink: #1d0a05; --accent-soft: #3d231c;
   --ok: #6cc48a; --warn: #e0b154; --danger: #f28b82;
-  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 20px rgb(0 0 0 / 30%);
+  --hover: rgb(255 245 225 / 6%); --press: rgb(255 245 225 / 10%); --focus: #a8a294;
+  --shadow-1: 0 0 0 1px rgb(255 245 225 / 7%), 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow: 0 0 0 0.5px rgb(255 245 225 / 12%), 0 2px 6px rgb(0 0 0 / 20%), 0 14px 36px rgb(0 0 0 / 38%);
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { font: 14px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; user-select: none; }
 :root:not([data-window='main']) body { background: transparent; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
-h2 { font-size: 17px; line-height: 1.35; font-weight: 620; }
-h3 { font-size: 14px; font-weight: 620; }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 640; letter-spacing: -0.022em; }
+h2 { font-size: 16px; line-height: 1.4; font-weight: 600; letter-spacing: -0.008em; }
+h3 { font-size: 14px; font-weight: 600; }
 button, input, select, textarea { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .selectable { user-select: text; }
-.shell { display: grid; grid-template-columns: 208px 1fr; height: 100%; }
-.sidebar { padding: var(--s-4) var(--s-3); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.shell { display: grid; grid-template-columns: 184px minmax(0, 1fr); height: 100%; }
+.sidebar { padding: var(--s-4) 10px var(--s-3); display: flex; flex-direction: column; gap: 2px; }
 .page { overflow: auto; padding: var(--s-6); min-width: 0; }
-@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }

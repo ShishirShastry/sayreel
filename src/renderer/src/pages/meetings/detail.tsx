@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { ActionItem, Meeting, SummaryTemplate } from '@shared/types'
+import type { ActionItem, Meeting, ModelInfo, SummaryTemplate } from '@shared/types'
+import { languageName, languages } from '@shared/languages'
 import { invoke } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, time } from '@/ui'
+import { Button, Popover, Progress, Segmented, time } from '@/ui'
 import { confirm, Menu, toast } from '@/ui/overlays'
 import { Live } from './live'
-import { appNames, edits, lasting, message, speakerKeys, speakerName, uid, type Draft } from './logic'
+import { appNames, edits, lasting, message, speakerKeys, speakerName, translationOf, uid, type Draft } from './logic'
 import { Markdown } from './markdown'
 import { Ask, copy, Icon, ModelOffer, Writing } from './parts'
 import { PlayerBar } from './playerbar'
-import { dropDraft, fail, player, say, takeTarget, useActive, useDraft, useModels, usePlayer, useRecording } from './state'
+import { dropDraft, fail, player, say, takeTarget, useActive, useDraft, useModels, usePlayer, useRecording, useTranslating } from './state'
 import { TranscriptView } from './transcript'
 
 type Tab = 'summary' | 'transcript' | 'highlights' | 'notes' | 'ask'
-const names: Record<Tab, string> = { summary: 'Summary', transcript: 'Transcript', highlights: 'Highlights', notes: 'Notes', ask: 'Ask' }
+const names: Record<Tab, string> = { summary: 'Summary', transcript: 'Transcript', notes: 'Notes', highlights: 'Highlights', ask: 'Ask' }
 
 export function Detail({ id }: { id: string }) {
   const { draft, meeting } = useDraft(id)
@@ -58,9 +59,9 @@ function Finished({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
     player.seek(at, true)
   }, [id])
 
-  const tabs = (Object.keys(names) as Tab[]).filter((t) => !wide || t !== 'transcript')
+  // Highlights only take room once there are some.
+  const tabs = (Object.keys(names) as Tab[]).filter((t) => (t === 'transcript' ? !wide : t !== 'highlights' || meeting.highlights.length > 0))
   const shown = tabs.includes(tab) ? tab : 'summary'
-  const count = { highlights: meeting.highlights.length } as Partial<Record<Tab, number>>
   const move = (e: KeyboardEvent): void => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
@@ -70,40 +71,124 @@ function Finished({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
   }
   return (
     <div className="mt mt-detail" ref={root}>
-      <Head draft={draft} meeting={meeting} />
+      <header className="mt-head">
+        <Button kind="quiet" icon aria-label="All meetings" title="All meetings" onClick={() => go('meetings')}><Icon name="back" size={18} /></Button>
+        <div className="mt-tabs" role="tablist" aria-label="Parts of this meeting" onKeyDown={move}>
+          {tabs.map((t) => (
+            <button type="button" role="tab" key={t} id={`mt-tab-${t}`} aria-selected={t === shown} aria-controls="mt-panel" tabIndex={t === shown ? 0 : -1} onClick={() => setTab(t)}>{names[t]}</button>
+          ))}
+        </div>
+        <Translate draft={draft} meeting={meeting} models={models} />
+        <Tools draft={draft} meeting={meeting} />
+      </header>
       <Status meeting={meeting} />
       <div className={wide ? 'mt-split wide' : 'mt-split'}>
-        <section className="mt-main">
-          <div className="mt-tabs" role="tablist" aria-label="Parts of this meeting" onKeyDown={move}>
-            {tabs.map((t) => (
-              <button type="button" role="tab" key={t} id={`mt-tab-${t}`} aria-selected={t === shown} aria-controls="mt-panel" tabIndex={t === shown ? 0 : -1} onClick={() => setTab(t)}>
-                {names[t]}{count[t] ? <small>{count[t]}</small> : null}
-              </button>
-            ))}
-          </div>
-          <div id="mt-panel" role="tabpanel" aria-labelledby={`mt-tab-${shown}`} className={`mt-panel ${shown}`}>
-            {shown === 'summary' && <SummaryView {...{ draft, meeting, jump, models }} />}
-            {shown === 'transcript' && <TranscriptView draft={draft} meeting={meeting} heading={false} />}
-            {shown === 'highlights' && <Highlights {...{ draft, meeting }} />}
-            {shown === 'notes' && <Writing className="mt-notes" aria-label="Your notes" placeholder="Your own notes. Only you see these." value={meeting.notes} onEdit={(t) => edits.notes(draft, t)} />}
-            {shown === 'ask' && <Ask id={id} onJump={jump} models={models} autoFocus />}
-          </div>
+        <section id="mt-panel" role="tabpanel" aria-labelledby={`mt-tab-${shown}`} className={`mt-panel ${shown}`}>
+          {shown === 'transcript' ? <TranscriptView draft={draft} meeting={meeting} /> : (
+            <div className="mt-column">
+              <Name draft={draft} meeting={meeting} />
+              {shown === 'summary' && <SummaryView {...{ draft, meeting, jump, models }} />}
+              {shown === 'highlights' && <Highlights {...{ draft, meeting }} />}
+              {shown === 'notes' && <Writing className="mt-notes" aria-label="Your notes" placeholder="Write something. Only you see this." value={meeting.notes} onEdit={(t) => edits.notes(draft, t)} />}
+              {shown === 'ask' && <Ask id={id} onJump={jump} models={models} autoFocus />}
+            </div>
+          )}
         </section>
-        {wide && <TranscriptView draft={draft} meeting={meeting} heading />}
+        {wide && <TranscriptView draft={draft} meeting={meeting} />}
       </div>
       <PlayerBar draft={draft} meeting={meeting} />
     </div>
   )
 }
 
-function Head({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
-  const { id } = meeting
+function Name({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
   const when = new Date(meeting.createdAt)
   const people = speakerKeys(meeting).filter((k) => meeting.transcript.segments.some((s) => s.speaker === k))
-  const save = async (format: 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav'): Promise<void> => {
+  return (
+    <div className="mt-name">
+      <Writing single className="mt-title" aria-label="Title" placeholder="Untitled meeting" value={meeting.title} onEdit={(t) => edits.title(draft, t)} />
+      <p className="mt-meta">
+        <span>{when.toLocaleDateString([], { day: 'numeric', month: 'long' })}, {when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+        {meeting.duration > 0 && <span>{lasting(meeting.duration)}</span>}
+        {meeting.app && <span>{appNames[meeting.app]}</span>}
+        {people.length > 0 && <span>{people.map((k) => speakerName(meeting.speakers, k)).join(', ')}</span>}
+      </p>
+      {draft.error && <p className="mt-bad" role="alert">Not saved yet, trying again. {draft.error}</p>}
+    </div>
+  )
+}
+
+function Translate({ draft, meeting, models }: { draft: Draft; meeting: Meeting; models: ModelInfo[] | null }) {
+  const { id, translateTo } = meeting
+  const now = useTranslating(id)
+  const [usual, setUsual] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [problem, setProblem] = useState('')
+  useEffect(() => { invoke('settings:get').then((s) => setUsual(s.meetings.translateTo), () => {}) }, [])
+  const spoken = meeting.transcript.language
+  const to = chosen ?? translateTo ?? usual ?? (spoken === 'en' ? 'hi' : 'en')
+  const lines = [...meeting.transcript.segments, ...meeting.actions]
+  const count = (language: string): { left: number; doubts: number } => {
+    const found = lines.map((x) => translationOf({ translations: meeting.translations, translateTo: language }, x))
+    return { left: found.filter((x) => !x).length, doubts: found.filter((x) => x?.check).length }
+  }
+  const { left, doubts } = count(to)
+  const has = (kind: ModelInfo['kind']): boolean => models?.some((m) => m.kind === kind && m.state === 'ready') ?? false
+  const able = has('text') || has('translation')
+  const ready = meeting.status === 'ready' && meeting.transcript.segments.length > 0
+  const run = async (): Promise<void> => {
+    setProblem('')
+    setUsual(to)
     try {
       await draft.flush()
-      const path = await invoke('meetings:export', id, format)
+      draft.accept(await invoke('meetings:translate', id, to))
+    } catch (error) {
+      setProblem(message(error))
+      fail('The translation stopped.')(error)
+    }
+  }
+  const label = now ? `${Math.floor((now.done / now.total) * 100)}%` : translateTo ? languageName(translateTo) : 'Translate'
+  return (
+    <Popover label="Translate" button={<>{now && <i className="mt-spin" />}{label}</>} buttonClass="btn quiet" align="end" disabled={!ready}>
+      <div className="mt-translate">
+        <label htmlFor="mt-to">Translate to</label>
+        <select id="mt-to" className="mt-select" value={now?.to ?? to} disabled={!!now} onChange={(e) => {
+          setChosen(e.target.value)
+          // One that was made before is shown at once.
+          if (translateTo && meeting.translations?.[e.target.value]) edits.translateTo(draft, e.target.value)
+        }}>
+          {languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+        {now ? <>
+          <Progress value={now.done / now.total} label="Translating" />
+          <p className="hint" role="status">{now.done} of {now.total} lines. You can leave this page.</p>
+          <Button onClick={() => void invoke('meetings:stopTranslating', id).catch(fail('It did not stop.'))}>Stop</Button>
+        </> : <>
+          {translateTo === to && left === 0
+            ? <p className="hint">{doubts ? `${doubts === 1 ? 'One line' : `${doubts} lines`} may be wrong. They are marked.` : 'Every line is translated.'}</p>
+            : null}
+          {(left > 0 || doubts > 0) && <Button kind={left ? 'primary' : undefined} disabled={!able} onClick={() => void run()}>{!left ? 'Try those lines again' : left < lines.length ? `Translate the other ${left} lines` : 'Translate'}</Button>}
+          {left === 0 && translateTo !== to && <Button kind="primary" onClick={() => edits.translateTo(draft, to)}>Show</Button>}
+          {translateTo && <Button kind="quiet" onClick={() => edits.translateTo(draft, null)}>Show only the original</Button>}
+          {problem && <p className="mt-bad" role="alert">{problem}</p>}
+          {!able ? <ModelOffer kind="text" models={models}>Translating needs a text model.</ModelOffer>
+            : <ModelOffer kind="translation" models={models}>For more accurate translations:</ModelOffer>}
+        </>}
+      </div>
+    </Popover>
+  )
+}
+
+type Format = 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav'
+type Words = 'original' | 'translation' | 'both'
+function Tools({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
+  const { id } = meeting
+  const translated = !!meeting.translateTo && !!meeting.translations?.[meeting.translateTo]
+  const [words, setWords] = useState<Words>('both')
+  const save = async (format: Format): Promise<void> => {
+    try {
+      await draft.flush()
+      const path = await invoke('meetings:export', id, format, translated ? words : 'original')
       if (path) say({ text: 'Saved.', action: { label: 'Show the file', run: () => void invoke('app:showInFolder', path).catch(fail('The folder did not open.')) } })
     } catch (error) {
       fail('The file was not saved.')(error)
@@ -111,7 +196,7 @@ function Head({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
   }
   const take = async (what: 'summary' | 'transcript' | 'actions', done: string): Promise<void> => {
     await draft.flush()
-    copy(id, what, done)
+    copy(id, what, done, translated ? 'both' : 'original')
   }
   const redo = async (): Promise<void> => {
     if (!(await confirm({ title: 'Write the transcript again?', text: 'The recording is listened to once more. Corrections you made to the text are replaced.', action: 'Write again' }))) return
@@ -129,44 +214,34 @@ function Head({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
       fail('The meeting was not deleted.')(error)
     }
   }
+  const formats: [Format, string, boolean?][] = [
+    ['docx', 'Word document'], ['md', 'Markdown'], ['txt', 'Plain text'], ['srt', 'Subtitles (SRT)', !meeting.transcript.segments.length],
+    ['wav', 'Audio (WAV)', !meeting.audioFile], ['json', 'All data (JSON)']
+  ]
   return (
-    <header className="mt-head">
-      <Button kind="quiet" icon aria-label="All meetings" title="All meetings" onClick={() => go('meetings')}><Icon name="back" size={18} /></Button>
-      <div className="mt-name">
-        <Writing single className="mt-title" aria-label="Title" placeholder="Untitled meeting" value={meeting.title} onEdit={(t) => edits.title(draft, t)} />
-        <p className="mt-meta">
-          <span>{when.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}, {when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
-          {meeting.duration > 0 && <span>{lasting(meeting.duration)}</span>}
-          {meeting.app && <span>{appNames[meeting.app]}</span>}
-          {people.length > 0 && <span>{people.map((k) => speakerName(meeting.speakers, k)).join(', ')}</span>}
-          {draft.error && <span className="mt-bad" role="alert">Not saved yet, trying again. {draft.error}</span>}
-        </p>
-      </div>
-      <Menu label="Copy" button={<><Icon name="copy" />Copy</>} items={[
-        { label: 'Summary', disabled: !meeting.summary, onSelect: () => void take('summary', 'Summary copied.') },
-        { label: 'Action items', disabled: !meeting.actions.length, onSelect: () => void take('actions', 'Action items copied.') },
-        { label: 'Transcript', disabled: !meeting.transcript.segments.length, onSelect: () => void take('transcript', 'Transcript copied.') }
-      ]} />
-      <Menu label="Export" button={<><Icon name="download" />Export</>} items={[
-        { label: 'Word document', onSelect: () => void save('docx') },
-        { label: 'Markdown', onSelect: () => void save('md') },
-        { label: 'Plain text', onSelect: () => void save('txt') },
-        { label: 'Subtitles (SRT)', disabled: !meeting.transcript.segments.length, onSelect: () => void save('srt') },
-        '-',
-        { label: 'Audio (WAV)', disabled: !meeting.audioFile, onSelect: () => void save('wav') },
-        { label: 'All data (JSON)', onSelect: () => void save('json') }
-      ]} />
+    <>
+      <Popover label="Export" button="Export" buttonClass="btn quiet" align="end" role={translated ? 'dialog' : 'menu'}>
+        {(close) => (
+          <div className="menu">
+            {translated && <Segmented label="Which text" value={words} onChange={setWords} options={[['both', 'Both'], ['original', 'Original'], ['translation', 'Translation']]} />}
+            {formats.map(([format, name, off]) => <button type="button" key={format} role={translated ? undefined : 'menuitem'} disabled={off} onClick={() => { close(); void save(format) }}><span>{name}</span></button>)}
+          </div>
+        )}
+      </Popover>
       <Menu label="More" items={[
-        { label: 'Write the transcript again', icon: 'refresh', disabled: !meeting.audioFile || meeting.status === 'processing', onSelect: () => void redo() },
+        { label: 'Copy summary', icon: 'copy', disabled: !meeting.summary, onSelect: () => void take('summary', 'Summary copied.') },
+        { label: 'Copy action items', icon: 'copy', disabled: !meeting.actions.length, onSelect: () => void take('actions', 'Action items copied.') },
+        { label: 'Copy transcript', icon: 'copy', disabled: !meeting.transcript.segments.length, onSelect: () => void take('transcript', 'Transcript copied.') },
         '-',
+        { label: 'Write the transcript again', icon: 'refresh', disabled: !meeting.audioFile || meeting.status === 'processing', onSelect: () => void redo() },
         { label: 'Delete meeting', icon: 'trash', danger: true, onSelect: () => void remove() }
       ]} />
-    </header>
+    </>
   )
 }
 
 function Status({ meeting }: { meeting: Meeting }) {
-  if (meeting.status === 'processing') return <p className="mt-notice mt-busy" role="status"><i className="mt-spin" />{meeting.statusText || 'Writing out what was said'}. You can already write notes.</p>
+  if (meeting.status === 'processing') return <p className="mt-notice mt-busy" role="status"><i className="mt-spin" />{meeting.statusText || 'Writing out what was said'}</p>
   if (meeting.status === 'error' || meeting.status === 'recording') {
     return (
       <div className="mt-notice" role="alert">
@@ -179,13 +254,12 @@ function Status({ meeting }: { meeting: Meeting }) {
   return meeting.error ? <p className="mt-notice"><Icon name="warning" />{meeting.error}</p> : null
 }
 
-interface PartProps { draft: Draft; meeting: Meeting; jump: (t: number) => void; models: ReturnType<typeof useModels>['models'] }
+interface PartProps { draft: Draft; meeting: Meeting; jump: (t: number) => void; models: ModelInfo[] | null }
 
 function SummaryView({ draft, meeting, jump, models }: PartProps) {
   const { summary } = meeting
   const [templates, setTemplates] = useState<SummaryTemplate[]>([])
   const [usual, setUsual] = useState('')
-  const [chosen, setChosen] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [problem, setProblem] = useState('')
@@ -193,17 +267,16 @@ function SummaryView({ draft, meeting, jump, models }: PartProps) {
     invoke('meetings:templates').then(setTemplates, fail('The kinds of summary could not be read.'))
     invoke('settings:get').then((s) => setUsual(s.meetings.templateId), () => {})
   }, [])
-  const template = [chosen, summary?.templateId, usual, templates[0]?.id].find((t) => templates.some((x) => x.id === t)) ?? ''
+  const template = [summary?.templateId, usual, templates[0]?.id].find((t) => templates.some((x) => x.id === t)) ?? ''
   const hasModel = models?.some((m) => m.kind === 'text' && m.state === 'ready') ?? false
   const ready = meeting.status === 'ready' && meeting.transcript.segments.length > 0
-  const write = async (): Promise<void> => {
+  const write = async (kind: string): Promise<void> => {
     setWriting(true)
     setEditing(false)
     setProblem('')
     try {
       await draft.flush()
-      draft.accept(await invoke('meetings:summarize', meeting.id, template || undefined))
-      setChosen(null)
+      draft.accept(await invoke('meetings:summarize', meeting.id, kind || undefined))
     } catch (error) {
       setProblem(message(error))
     }
@@ -211,24 +284,27 @@ function SummaryView({ draft, meeting, jump, models }: PartProps) {
   }
   return (
     <>
-      <div className="mt-write">
-        {templates.length > 0 && <select className="mt-select" aria-label="Kind of summary" value={template} disabled={!ready || writing} onChange={(e) => setChosen(e.target.value)}>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>}
-        <Button disabled={!ready || writing} onClick={() => void write()}>{writing ? <i className="mt-spin" /> : <Icon name={summary ? 'refresh' : 'edit'} />}{writing ? 'Writing' : summary ? 'Write again' : 'Write summary'}</Button>
-        {summary && <Button kind="quiet" aria-pressed={editing} disabled={writing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</Button>}
+      <div className="mt-part">
+        <h2>Summary</h2>
+        {writing ? <span className="hint" role="status"><i className="mt-spin" />Writing</span> : editing ? <Button kind="quiet" onClick={() => setEditing(false)}>Done</Button> : (
+          <Menu label="Summary options" disabled={!ready} items={[
+            { label: 'Edit', icon: 'edit', disabled: !summary, onSelect: () => setEditing(true) },
+            { label: summary ? 'Write again' : 'Write summary', icon: 'refresh', onSelect: () => void write(template) },
+            '-',
+            ...templates.map((t) => ({ label: t.name, checked: t.id === template, onSelect: () => void write(t.id) }))
+          ]} />
+        )}
       </div>
       {problem && <p className="mt-bad" role="alert">The summary was not written. {problem}</p>}
-      {summary?.source === 'basic' && (hasModel ? (
-        <div className="mt-offer"><p className="mt-grow">This is only a selection of sentences from the transcript. The text model is ready, so it can now be written properly.</p><Button disabled={writing} onClick={() => void write()}>Write it now</Button></div>
-      ) : (
-        <ModelOffer kind="text" models={models}><p><b>Basic summary.</b> These are sentences picked from the transcript, because no text model is installed. With one, the summary is written in its own words, on this computer.</p></ModelOffer>
-      ))}
       <div className={writing ? 'mt-text fading' : 'mt-text'}>
         {editing && summary ? <Writing className="mt-notes" autoFocus aria-label="Summary text" value={summary.markdown} onEdit={(t) => edits.summary(draft, t)} />
           : summary ? <Markdown text={summary.markdown} onJump={jump} />
-          : <p className="mt-nothing">{meeting.status === 'processing' ? 'The summary follows once the transcript is ready.' : ready ? 'No summary yet.' : 'There is nothing to sum up.'}</p>}
+          : <p className="mt-nothing">{meeting.status === 'processing' ? 'It follows once the transcript is ready.' : ready ? <button type="button" className="mt-link" onClick={() => void write(template)}>Write a summary</button> : 'There is nothing to sum up.'}</p>}
       </div>
+      {!writing && !editing && ready && summary && (hasModel
+        ? summary.source === 'basic' ? <p className="mt-hint">These are picked sentences. <button type="button" className="mt-link" onClick={() => void write(template)}>Write a proper summary</button></p>
+          : meeting.translateTo && meeting.translateTo !== (summary.language ?? meeting.transcript.language) ? <p className="mt-hint"><button type="button" className="mt-link" onClick={() => void write(template)}>Write the summary in {languageName(meeting.translateTo)}</button></p> : null
+        : summary.source === 'basic' && <ModelOffer kind="text" models={models}>These are picked sentences. A text model writes a real summary.</ModelOffer>)}
       <Actions {...{ draft, meeting, jump }} />
     </>
   )
@@ -237,7 +313,6 @@ function SummaryView({ draft, meeting, jump, models }: PartProps) {
 function Actions({ draft, meeting, jump }: Omit<PartProps, 'models'>) {
   const [text, setText] = useState('')
   const before = useRef('')
-  const open = meeting.actions.filter((a) => !a.done).length
   const add = (): void => {
     if (text.trim()) edits.action(draft, { id: uid(), text: text.trim(), done: false })
     setText('')
@@ -248,13 +323,15 @@ function Actions({ draft, meeting, jump }: Omit<PartProps, 'models'>) {
   }
   return (
     <section className="mt-actions" aria-label="Action items">
-      <h3>Action items{meeting.actions.length > 0 && <small>{open ? `${open} open` : 'all done'}</small>}</h3>
+      <h2>Action items</h2>
       <datalist id="mt-people">{speakerKeys(meeting).map((k) => <option key={k} value={speakerName(meeting.speakers, k)} />)}</datalist>
       <ul>
         {meeting.actions.map((a, i) => (
           <li key={a.id} className={a.done ? 'done' : ''}>
             <input type="checkbox" aria-label={`Done: ${a.text}`} checked={a.done} onChange={(e) => edits.action(draft, { ...a, done: e.target.checked })} />
-            <Writing single value={a.text} aria-label="Action item" onEdit={(t) => edits.action(draft, { ...a, text: t })} onFocus={() => { before.current = a.text }} onBlur={(e) => { if (!e.target.value.trim()) remove({ ...a, text: before.current }, i) }} />
+            <div><Writing single value={a.text} aria-label="Action item" onEdit={(t) => edits.action(draft, { ...a, text: t })} onFocus={() => { before.current = a.text }} onBlur={(e) => { if (!e.target.value.trim()) remove({ ...a, text: before.current }, i) }} />
+              {translationOf(meeting, a) && <p className="mt-other selectable" lang={meeting.translateTo ?? undefined} dir="auto">{translationOf(meeting, a)!.text}{translationOf(meeting, a)!.check && <small className="mt-check-line"><Icon name="warning" size={13} />Check this line. {translationOf(meeting, a)!.check}</small>}</p>}
+            </div>
             <input className="mt-owner" list="mt-people" aria-label="Who does it" placeholder="Who" value={a.owner ?? ''} onChange={(e) => edits.action(draft, { ...a, owner: e.target.value || undefined })} />
             {a.at === undefined ? <span /> : <button type="button" className="mt-stamp" aria-label={`Go to ${time(a.at)}`} onClick={() => jump(a.at!)}>{time(a.at)}</button>}
             <button type="button" className="mt-x" aria-label="Remove" title="Remove" onClick={() => remove(a, i)}><Icon name="close" /></button>

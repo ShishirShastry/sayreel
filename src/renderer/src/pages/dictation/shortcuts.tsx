@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DictationStatus, Settings } from '@shared/types'
 import { invoke } from '@/lib/api'
-import { Button } from '@/ui'
+import { Button, Kbd } from '@/ui'
 import { showHoldKey, showKeys, toAccelerator, toHoldKey } from './keys'
 import type { Save } from './parts'
 
-export const Keys = ({ names }: { names: string[] }) => <span className="dict-keys">{names.map((n) => <kbd key={n}>{n}</kbd>)}</span>
+const Keys = ({ names }: { names: string[] }) => <Kbd keys={names} />
 
 /** While pressing, the app's own shortcuts are let go, so that pressing the current one does not start anything. */
 function useCapture(active: boolean, onKey: (e: KeyboardEvent) => void, stop: () => void): void {
@@ -61,8 +61,7 @@ export function Shortcuts({ settings, save, mac }: { settings: Settings; save: S
 
   const allow = (): void => void invoke('permissions:request', 'accessibility').then(() => invoke('dictation:status')).then(setStatus)
   return (
-    <section className="card">
-      <h2>Keys</h2>
+    <section>
       <div className="dict-setting">
         <div><h3>Start and stop</h3></div>
         <div className="dict-row">
@@ -80,7 +79,7 @@ export function Shortcuts({ settings, save, mac }: { settings: Settings; save: S
           {holdKey && !asking && <Button kind="quiet" onClick={() => void save({ dictation: { holdKey: null } })}>Turn off</Button>}
           <Button disabled={!asking && status && !status.hold.ok && !mac} onClick={() => ask(asking === 'hold' ? null : 'hold')}>{asking === 'hold' ? 'Cancel' : holdKey ? 'Change' : 'Choose a key'}</Button>
         </div>
-        <small>Speak while you hold the key and let go to insert. Tap it twice to keep listening without holding, then tap once to stop.</small>
+        <small>Speak while you hold the key and let go to insert. Tap it twice to keep listening, once more to stop.</small>
         {asking === 'hold' && problem && <small className="bad" role="alert">{problem}</small>}
         {!asking && status && !status.hold.ok && <small className={holdKey ? 'bad' : ''}>{status.hold.reason}</small>}
       </div>

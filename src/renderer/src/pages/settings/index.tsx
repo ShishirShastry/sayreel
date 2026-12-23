@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { SummaryTemplate } from '@shared/types'
-import { Keys } from '@/pages/dictation/shortcuts'
 import { showKeys, toAccelerator } from '@/pages/dictation/keys'
 import { invoke } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, confirm, Dialog, Field, Icon, Row, Segmented, Switch } from '@/ui'
+import { Button, confirm, Dialog, Field, Icon, Kbd, Row, Segmented, Switch } from '@/ui'
 import '../setup/shell-pages.css'
 import { About } from './about'
 import { Mic } from './mic'
@@ -13,60 +12,93 @@ import { PermissionList } from './permissions'
 import { save, useApp } from './state'
 import { StorageRow } from './storage'
 
-const sections = [['general', 'General'], ['speech', 'Voice'], ['models', 'Models'], ['meetings', 'Meetings'], ['recorder', 'Videos'], ['about', 'About']] as const
-type Section = (typeof sections)[number][0]
-const older: Record<string, Section> = { microphone: 'speech', language: 'speech', dictation: 'general', permissions: 'general' }
+/** Rarely used things, each on a page of its own */
+const parts = [
+  ['models', 'Models', 'What turns speech into text and writes summaries'],
+  ['templates', 'Kinds of summary', 'What a summary contains'],
+  ['recorder', 'Video recording', 'Smoothness, countdown and look'],
+  ['permissions', 'Permissions', 'What your system lets Sayreel do'],
+  ['storage', 'Files', 'Where recordings and models are kept'],
+  ['about', 'About Sayreel', 'Version, first steps and licences']
+] as const
+type Part = (typeof parts)[number][0]
 
 export default function Page({ id }: { id?: string }) {
   const settings = useApp((s) => s.settings)
-  const section = sections.find(([s]) => s === id)?.[0] ?? older[id ?? ''] ?? 'general'
+  const part = parts.find(([p]) => p === id)
+  const ready = !!settings
+  // Older links name a section of the page
+  useEffect(() => { if (ready && id && !part) document.getElementById(`settings-${id === 'microphone' || id === 'language' ? 'speech' : id}`)?.scrollIntoView() }, [id, part, ready])
   if (!settings) return null
-  const Body = { general: General, speech: Mic, models: Models, meetings: Meetings, recorder: Recorder, about: About }[section]
+  if (part) {
+    const Body = ({ models: Models, templates: Templates, recorder: Recorder, permissions: Permissions, storage: Files, about: About } satisfies Record<Part, () => ReactNode>)[part[0]]
+    return (
+      <div className="settings">
+        <header><button type="button" className="crumb" onClick={() => go('settings')}><Icon name="back" size={16} />Settings</button><h1>{part[1]}</h1></header>
+        <Body />
+      </div>
+    )
+  }
   return (
     <div className="settings">
       <header><h1>Settings</h1></header>
-      <Segmented label="Part of the settings" value={section} options={sections} onChange={(s) => go(`settings/${s}`)} />
-      <Body />
+      <General />
+      <section id="settings-speech"><h2>Voice</h2><Mic /></section>
+      <Shortcuts />
+      <Meetings />
+      <section aria-label="Advanced">
+        <h2>Advanced</h2>
+        <div className="rows">
+          {parts.map(([p, title, text]) => (
+            <button type="button" className="to" key={p} onClick={() => go(`settings/${p}`)}><span>{title}</span><span className="hint">{text}</span><Icon name="chevronRight" size={16} /></button>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }
 
 function General() {
-  const { settings, info } = useApp()
+  const settings = useApp((s) => s.settings)
   if (!settings) return null
-  const mac = info?.platform === 'darwin'
   return (
-    <>
-      <div className="card">
-        <Row title="Theme">
-          <Segmented label="Theme" value={settings.theme} options={[['system', 'Same as system'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(theme) => void save({ theme })} />
+    <section id="settings-general">
+      <h2>General</h2>
+      <div className="rows">
+        <Row title="Appearance">
+          <Segmented label="Appearance" value={settings.theme} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(theme) => void save({ theme })} />
         </Row>
-        <Row title="Open when you log in" hint="Starts in the background, so that shortcuts work right away.">
+        <Row title="Open when you log in" hint="Starts quietly, so that shortcuts work right away.">
           <Switch label="Open when you log in" checked={settings.launchAtLogin} onChange={(launchAtLogin) => void save({ launchAtLogin })} />
         </Row>
       </div>
-      <section>
-        <h2>Shortcuts</h2>
-        <div className="card">
-          <Row title="Dictation" hint="Start and stop, or hold a key while you speak.">
-            <Keys names={showKeys(settings.dictation.toggleShortcut, mac)} />
-            <Button onClick={() => go('dictation')}>Change in Dictation</Button>
-          </Row>
-          <RecorderShortcut />
-        </div>
-      </section>
-      <section>
-        <h2>Permissions</h2>
-        <div className="card"><PermissionList names={['microphone', 'screen', 'accessibility', 'camera']} /></div>
-      </section>
-      <section>
-        <h2>Where files are kept</h2>
-        <p className="hint">Short of space? Put the big files in a folder on another drive. Settings and dictated texts stay where they are.</p>
-        <div className="card"><StorageRow area="recordings" /><StorageRow area="models" /></div>
-      </section>
-    </>
+    </section>
   )
 }
+
+function Shortcuts() {
+  const { settings, info } = useApp()
+  if (!settings) return null
+  return (
+    <section id="settings-shortcuts">
+      <h2>Shortcuts</h2>
+      <div className="rows">
+        <Row title="Dictate"><Kbd keys={showKeys(settings.dictation.toggleShortcut, info?.platform === 'darwin')} /><Button kind="quiet" aria-label="Change the keys for dictation" onClick={() => go('dictation/keys')}>Change</Button></Row>
+        <RecorderShortcut />
+        <Row title="Take a screenshot">{settings.screenshots.shortcuts.area ? <Kbd keys={showKeys(settings.screenshots.shortcuts.area, info?.platform === 'darwin')} /> : <span className="hint">Off</span>}<Button kind="quiet" aria-label="Change the keys for screenshots" onClick={() => go('screenshots')}>Change</Button></Row>
+      </div>
+    </section>
+  )
+}
+
+const Permissions = () => <div className="rows"><PermissionList names={['microphone', 'screen', 'accessibility', 'camera']} /></div>
+
+const Files = () => (
+  <section>
+    <p className="hint">Short of space? Put the big files in a folder on another drive. Settings and dictated texts stay where they are.</p>
+    <div className="rows"><StorageRow area="recordings" /><StorageRow area="models" /></div>
+  </section>
+)
 
 function RecorderShortcut() {
   const { settings, info } = useApp()
@@ -105,19 +137,41 @@ function RecorderShortcut() {
   if (!settings) return null
   const { shortcut } = settings.recorder
   return (
-    <Row title="Screen recording" hint={problem ? <span className="bad" role="alert">{problem}</span> : 'Start and stop.'}>
-      {asking ? <span role="status">Press the new keys</span> : shortcut ? <Keys names={showKeys(shortcut, mac)} /> : <span className="hint">Off</span>}
+    <Row title="Record the screen" hint={problem && <span className="bad" role="alert">{problem}</span>}>
+      {asking ? <span role="status">Press the new keys</span> : shortcut ? <Kbd keys={showKeys(shortcut, mac)} /> : <span className="hint">Off</span>}
       {shortcut && !asking && <Button kind="quiet" onClick={() => void save({ recorder: { shortcut: '' } })}>Turn off</Button>}
-      <Button onClick={() => setAsking(!asking)}>{asking ? 'Cancel' : shortcut ? 'Change' : 'Choose keys'}</Button>
+      <Button kind="quiet" aria-label={asking ? undefined : 'Change the keys for screen recording'} onClick={() => setAsking(!asking)}>{asking ? 'Cancel' : shortcut ? 'Change' : 'Choose keys'}</Button>
     </Row>
   )
 }
 
 function Meetings() {
   const { settings, info } = useApp()
+  const [name, setName] = useState(settings?.meetings.myName ?? '')
+  if (!settings) return null
+  const m = settings.meetings
+  const set = (patch: Partial<typeof m>): void => void save({ meetings: patch })
+  return (
+    <section id="settings-meetings">
+      <h2>Meetings</h2>
+      <div className="rows">
+        <Row title="Your name" hint="Shown beside what you said.">
+          <input className="input" aria-label="Your name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && set({ myName: name.trim() })} />
+        </Row>
+        <Row title="Notice calls" hint={info?.wayland ? 'Offers to record when a call app uses the microphone. Window titles can’t be read on this desktop, so some calls are missed.' : 'Offers to record when a call starts. Never records by itself.'}>
+          <Switch label="Notice calls" checked={m.detectCalls} onChange={(detectCalls) => set({ detectCalls })} />
+        </Row>
+        <Row title="Write a summary after each meeting"><Switch label="Write a summary after each meeting" checked={m.autoSummary} onChange={(autoSummary) => set({ autoSummary })} /></Row>
+        <Row title="Keep the sound" hint="Off: only the text is kept once a meeting is transcribed."><Switch label="Keep the sound" checked={m.keepAudio} onChange={(keepAudio) => set({ keepAudio })} /></Row>
+      </div>
+    </section>
+  )
+}
+
+function Templates() {
+  const settings = useApp((s) => s.settings)
   const [templates, setTemplates] = useState<SummaryTemplate[]>([])
   const [edited, setEdited] = useState<SummaryTemplate | null>(null)
-  const [name, setName] = useState(settings?.meetings.myName ?? '')
   const own = settings?.meetings.templates
   useEffect(() => { invoke('meetings:templates').then(setTemplates, () => setTemplates([])) }, [own])
   if (!settings || !own) return null
@@ -137,19 +191,9 @@ function Meetings() {
   }
   return (
     <>
-      <div className="card">
-        <Row title="Your name" hint="Shown beside what you said.">
-          <input className="input" aria-label="Your name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && set({ myName: name.trim() })} />
-        </Row>
-        <Row title="Notice calls" hint={info?.wayland ? 'Offers to record when a call app uses the microphone. Window titles can’t be read on this desktop, so some calls are missed.' : 'Offers to record when a meeting starts in Zoom, Meet, Teams or Slack. Never records by itself.'}>
-          <Switch label="Notice calls" checked={m.detectCalls} onChange={(detectCalls) => set({ detectCalls })} />
-        </Row>
-        <Row title="Write a summary after each meeting"><Switch label="Write a summary after each meeting" checked={m.autoSummary} onChange={(autoSummary) => set({ autoSummary })} /></Row>
-        <Row title="Keep the sound" hint="Off: only the text is kept once a meeting is transcribed."><Switch label="Keep the sound" checked={m.keepAudio} onChange={(keepAudio) => set({ keepAudio })} /></Row>
-      </div>
       <section>
-        <div className="spread"><h2>Kinds of summary</h2><Button onClick={() => setEdited({ id: crypto.randomUUID(), name: '', prompt: '', builtIn: false })}><Icon name="plus" size={16} />New kind</Button></div>
-        <div className="card">
+        <div className="spread"><p className="hint">Say what you want in a summary, and it is written that way.</p><Button onClick={() => setEdited({ id: crypto.randomUUID(), name: '', prompt: '', builtIn: false })}><Icon name="plus" size={16} />New kind</Button></div>
+        <div className="rows">
           <Row title="Used for new meetings">
             <select className="input" aria-label="Used for new meetings" value={m.templateId} onChange={(e) => set({ templateId: e.target.value })}>
               {all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -183,7 +227,7 @@ function Recorder() {
   const r = settings.recorder
   const set = (patch: Partial<typeof r>): void => void save({ recorder: patch })
   return (
-    <div className="card">
+    <div className="rows">
       <Row title="Smoothness" hint="60 pictures a second look smoother; 30 is lighter on older computers.">
         <Segmented label="Pictures a second" value={String(r.fps) as '30' | '60'} options={[['30', '30'], ['60', '60']]} onChange={(v) => set({ fps: v === '30' ? 30 : 60 })} />
       </Row>
@@ -196,7 +240,6 @@ function Recorder() {
           {r.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Row>
-      <RecorderShortcut />
     </div>
   )
 }

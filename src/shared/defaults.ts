@@ -32,8 +32,10 @@ export const defaultSettings: Settings = {
     appStyles: { slack: 'casual', whatsapp: 'casual', messages: 'casual', mail: 'formal', outlook: 'formal' },
     snippets: [],
     keepHistory: true,
-    useModel: false
+    useModel: false,
+    translateTo: null
   },
-  meetings: { detectCalls: true, autoSummary: true, templateId: 'general', templates: [], keepAudio: true, myName: 'Me' },
-  recorder: { shortcut: 'CommandOrControl+Shift+2', fps: 60, countdown: 3, presets: [], defaultPresetId: null }
+  meetings: { detectCalls: true, autoSummary: true, translateTo: null, templateId: 'general', templates: [], keepAudio: true, myName: 'Me' },
+  recorder: { shortcut: 'CommandOrControl+Shift+2', fps: 60, countdown: 3, presets: [], defaultPresetId: null },
+  screenshots: { shortcuts: { area: 'CommandOrControl+Shift+1', window: '', screen: '' }, folder: null, pointer: false, delay: 0 }
 }

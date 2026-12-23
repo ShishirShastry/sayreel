@@ -6,6 +6,8 @@ import { fixText, toHotwords } from '../src/main/speech/dictionary'
 import { assignSpeakers, HOP, unit, WINDOW, type Voice } from '../src/main/speech/diarize'
 import type { FromWorker, ModelFiles, ToWorker } from '../src/main/speech/protocol'
 import { Queue } from '../src/main/speech/queue'
+import { Session } from '../src/main/speech/session'
+import { isMadeUp, withoutLoops } from '../src/main/speech/check'
 import { joinShort, textToSentences, tokensToWords, wordsToSentences } from '../src/main/speech/text'
 
 const words = (text: string, from = 0): Word[] => text.split(' ').map((t, i) => ({ text: t, start: from + i * 0.4, end: from + i * 0.4 + 0.3 }))
@@ -59,7 +61,7 @@ test('cutter: keeps the start, joins short pauses, cuts endless speech, loses no
     const pcm = new Float32Array(seconds * RATE)
     for (const [a, b] of loud) pcm.fill(0.5, a * RATE, b * RATE)
     const out: Stretch[] = []
-    const cutter = new Cutter((f) => f.some((x) => x > 0.1), { hang, enough: 100, longest }, (s) => out.push(s))
+    const cutter = new Cutter((f) => f.some((x) => x > 0.1), { pause: 0, hang, enough: 100, longest }, (s) => out.push(s))
     for (let i = 0; i < pcm.length; i += 777) cutter.push(pcm.subarray(i, i + 777))
     cutter.flush()
     return out
@@ -71,7 +73,7 @@ test('cutter: keeps the start, joins short pauses, cuts endless speech, loses no
   expect(run([[1, 2], [2.5, 4]], 6, 1, 60).length).toBe(1)
   const long = run([[0, 50]], 50, 0, 18)
   expect(long.length).toBeGreaterThan(2)
-  expect(long.every((s, i) => s.samples.length <= 18 * RATE + FRAME && (i === 0 || s.start === long[i - 1].start + long[i - 1].samples.length))).toBe(true)
+  expect(long.every((s, i) => s.samples.length <= 18 * RATE + FRAME && (i === 0 || s.from === long[i - 1].to))).toBe(true)
 })
 
 test('speakers: finds how many, cuts where the voice changes, short words go with a neighbour', () => {
@@ -156,4 +158,49 @@ test('client: stopping on purpose ends live speech, and work that comes in meanw
   client.live({ onSegment: () => {} }).cancel()
   expect(Fake.all.length).toBe(3)
   await other.finish()
+})
+
+test('cutter: both sides of a cut hear the whole word, and a pause belongs to both', () => {
+  const out: Stretch[] = []
+  const pcm = new Float32Array(30 * RATE).fill(0.5)
+  const cutter = new Cutter((f) => f.some((x) => x > 0.1), { pause: 0, hang: 0, enough: 100, longest: 18 }, (s) => out.push(s))
+  cutter.push(pcm)
+  cutter.flush()
+  expect(out[1].from).toBe(out[0].to)
+  expect(out[0].start + out[0].samples.length).toBeGreaterThan(out[0].to + RATE)
+  expect(out[1].start).toBeLessThan(out[1].from - RATE)
+})
+
+test('completeness: speech without words is heard again, and marked when it stays unclear', async () => {
+  const run = async (second: string[]) => {
+    const got: Segment[] = []
+    let calls = 0
+    const session = new Session(
+      {
+        print: () => new Float32Array(1), detect: (f) => f.some((x) => Math.abs(x) > 0.1),
+        recognize: async (_s, offset) => {
+          const text = calls++ ? second : ['one', 'two']
+          const w = text.map((t, i) => ({ text: t, start: (calls > 1 ? 3 : 1) + i * 0.4, end: (calls > 1 ? 3 : 1) + i * 0.4 + 0.3 }))
+          return { pieces: w.length ? [{ text: text.join(' '), start: offset, end: offset + 1, words: w }] : [] }
+        }
+      },
+      new Queue(), { live: false, partials: false, dictionary: [], diarize: false, total: 0 }, 1, (m) => { if (m.type === 'done') got.push(...m.segments) }
+    )
+    const pcm = new Float32Array(6 * RATE)
+    for (let i = RATE; i < 4 * RATE; i++) pcm[i] = i % 2 ? 0.5 : -0.5
+    await session.audio(pcm)
+    await session.end()
+    return got.map((s) => s.text).join(' ')
+  }
+  expect(await run(['three', 'four'])).toContain('one two three four')
+  expect(await run([])).toMatch(/one two.*\[unclear\]/)
+})
+
+test('made-up text: known phrases on silence and endless loops go, real thanks and phone numbers stay', () => {
+  expect(isMadeUp('Thanks for watching!', 3)).toBe(true)
+  expect(isMadeUp('Thank you.', 0)).toBe(true)
+  expect(isMadeUp('Thank you.', 0.8)).toBe(false)
+  const loop = (t: string) => withoutLoops(t.split(' ').map((text) => ({ text }))).map((w) => w.text).join(' ')
+  expect(loop('so we go we go we go we go we go home')).toBe('so we go home')
+  expect(loop('no, no, no. The number is 0 0 0 0 0 0 0')).toBe('no, no, no. The number is 0 0 0 0 0 0 0')
 })

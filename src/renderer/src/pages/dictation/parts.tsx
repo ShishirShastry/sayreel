@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { DeepPartial, DictationStyle, ModelInfo, Settings } from '@shared/types'
 import { invoke, on } from '@/lib/api'
+import { languages } from '@/pages/settings/mic'
 import { Button, Progress } from '@/ui'
 
 export type Save = (patch: DeepPartial<Settings>) => Promise<void>
@@ -26,10 +27,10 @@ export function ModelOffer({ wanted }: { wanted: string }) {
   if (!speech || speech.some((m) => m.state === 'ready')) return null
   const model = speech.find((m) => m.state === 'downloading') ?? speech.find((m) => m.id === wanted) ?? speech.find((m) => m.recommended) ?? speech[0]
   return (
-    <section className="card">
+    <section className="dict-model">
       <div>
         <h2>First, download a speech model</h2>
-        <p className="sub">It turns your voice into text on this computer. Nothing you say is sent anywhere. You need it only once.</p>
+        <p className="sub">It turns your voice into text on this computer. Nothing you say is sent anywhere.</p>
       </div>
       {!model ? <p className="sub">No speech model can be offered right now. Look in Settings.</p> : (
         <div className="dict-row spread">
@@ -45,5 +46,19 @@ export function ModelOffer({ wanted }: { wanted: string }) {
       {model?.state === 'downloading' && <Progress value={model.progress ?? 0} label={`Downloading ${model.name}`} />}
       {model?.state === 'error' && <p role="alert">{model.error ?? 'The download did not finish. Check your internet connection and try again.'}</p>}
     </section>
+  )
+}
+
+/** The language the text comes out in, whatever language is spoken. */
+export function WriteIn({ settings, save }: { settings: Settings; save: Save }) {
+  const to = (settings.dictation as { translateTo?: string | null }).translateTo
+  if (to === undefined) return <span />
+  return (
+    <label className="dict-in"><span className="sub">Write in</span>
+      <select className="input" value={to ?? ''} onChange={(e) => void save({ dictation: { translateTo: e.target.value || null } as DeepPartial<Settings['dictation']> })}>
+        <option value="">the language I speak</option>
+        {languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    </label>
   )
 }

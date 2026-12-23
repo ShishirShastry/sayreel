@@ -8,6 +8,7 @@ import Home from '@/pages/home'
 import Meetings from '@/pages/meetings'
 import { elapsedOf, startRecording, useRecording } from '@/pages/meetings/state'
 import Recorder from '@/pages/recorder'
+import Screenshots from '@/pages/screenshots'
 import Settings from '@/pages/settings'
 import { loadApp, useApp } from '@/pages/settings/state'
 import Setup from '@/pages/setup'
@@ -15,9 +16,9 @@ import { Button, Empty, errorText, Icon, Overlays, time, toast, toastError, type
 import { Mark } from '@/ui/mark'
 import '@/ui/shell.css'
 
-const pages = { home: Home, dictation: Dictation, meetings: Meetings, recorder: Recorder, editor: Editor, settings: Settings }
+const pages = { home: Home, dictation: Dictation, meetings: Meetings, recorder: Recorder, screenshots: Screenshots, editor: Editor, settings: Settings }
 const places: [keyof typeof pages, string, IconName][] = [
-  ['home', 'Home', 'home'], ['meetings', 'Meetings', 'meetings'], ['dictation', 'Dictation', 'dictation'], ['recorder', 'Screen videos', 'recorder'], ['settings', 'Settings', 'settings']
+  ['home', 'Home', 'home'], ['meetings', 'Meetings', 'meetings'], ['dictation', 'Dictation', 'dictation'], ['screenshots', 'Screenshots', 'crop'], ['recorder', 'Videos', 'recorder']
 ]
 document.documentElement.dataset.platform = /Mac/.test(navigator.userAgent) ? 'mac' : /Windows/.test(navigator.userAgent) ? 'windows' : 'linux'
 
@@ -48,6 +49,7 @@ export default function Main() {
           <button type="button" key={p} className={here === p ? 'nav active' : 'nav'} aria-current={here === p ? 'page' : undefined} onClick={() => go(p)}><Icon name={icon} />{label}</button>
         ))}
         <div className="running"><MeetingRunning here={here === 'meetings' ? id : undefined} /><ScreenRunning /></div>
+        <button type="button" className={here === 'settings' ? 'nav active' : 'nav'} aria-current={here === 'settings' ? 'page' : undefined} onClick={() => go('settings')}><Icon name="settings" />Settings</button>
       </nav>
       <main className="page"><Broken key={route}><Page id={id} /></Broken></main>
       <Overlays />

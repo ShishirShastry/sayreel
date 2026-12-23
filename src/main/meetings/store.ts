@@ -32,7 +32,8 @@ export const stripMarks = (line: string): string =>
   line.replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s+)/, '').replace(/\*\*|__|`/g, '').trim()
 
 const textOf = (m: Meeting): string =>
-  [m.title, m.notes, m.summary?.markdown ?? '', ...m.actions.map((a) => a.text), ...Object.values(m.speakers), ...m.transcript.segments.map((s) => s.text)].join('\n')
+  [m.title, m.notes, m.summary?.markdown ?? '', ...m.actions.map((a) => a.text), ...Object.values(m.speakers), ...m.transcript.segments.map((s) => s.text),
+    ...Object.values(m.translations ?? {}).flatMap((t) => Object.values(t).map((l) => l.text))].join('\n')
 
 function lineWith(lines: string[], terms: string[]): string | undefined {
   const line = lines.find((l) => plain(l).includes(terms.join(' '))) ?? lines.find((l) => plain(l).includes(terms[0]))

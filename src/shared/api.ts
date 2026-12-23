@@ -47,7 +47,7 @@ export interface Requests {
   // meetings
   'meetings:list': (query?: string) => T.MeetingListItem[]
   'meetings:get': (id: string) => T.Meeting
-  'meetings:update': (id: string, patch: Partial<Pick<T.Meeting, 'title' | 'notes' | 'speakers' | 'actions' | 'highlights' | 'summary' | 'transcript'>>) => T.Meeting
+  'meetings:update': (id: string, patch: Partial<Pick<T.Meeting, 'title' | 'notes' | 'speakers' | 'actions' | 'highlights' | 'summary' | 'transcript' | 'translateTo'>>) => T.Meeting
   'meetings:delete': (id: string) => void
   'meetings:start': (opts?: { title?: string; app?: T.Meeting['app'] }) => string
   'meetings:stop': () => string | null
@@ -65,12 +65,17 @@ export interface Requests {
   'meetings:importAudio': (id: string, pcm: Float32Array, last: boolean) => void
   'meetings:retranscribe': (id: string) => void
   'meetings:summarize': (id: string, templateId?: string) => T.Meeting
+  /** Translates what is not translated yet. Resolves when done or stopped; lines arrive through meetings:changed. */
+  'meetings:translate': (id: string, to: string) => T.Meeting
+  'meetings:stopTranslating': (id: string) => void
+  /** What is being translated right now */
+  'meetings:translating': () => Events['meetings:translating'][]
   'meetings:templates': () => T.SummaryTemplate[]
   /** meetingId null asks across all meetings */
   'meetings:ask': (question: string, meetingId: string | null) => T.AskAnswer
-  /** Opens a save dialog. Returns the path, or null when cancelled. */
-  'meetings:export': (id: string, format: 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav') => string | null
-  'meetings:copy': (id: string, what: 'summary' | 'transcript' | 'actions') => void
+  /** Opens a save dialog. Returns the path, or null when cancelled. words: which text, when there is a translation */
+  'meetings:export': (id: string, format: 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav', words?: 'original' | 'translation' | 'both') => string | null
+  'meetings:copy': (id: string, what: 'summary' | 'transcript' | 'actions', words?: 'original' | 'translation' | 'both') => void
 
   // screen recorder
   'recorder:sources': () => T.CaptureSource[]
@@ -104,8 +109,34 @@ export interface Requests {
   /** Transcribes 16 kHz mono audio given by the editor */
   'projects:transcribe': (id: string, pcm: Float32Array) => T.Transcript
 
+  // screenshots
+  /** Resolves when the picture is taken, with its id, or null when cancelled. `now` skips the delay. */
+  'screenshots:take': (kind: T.ShotKind, now?: boolean) => string | null
+  'screenshots:list': (limit: number) => { items: T.ShotListItem[]; total: number }
+  /** The original as PNG, and the edit as it was left */
+  'screenshots:get': (id: string) => { shot: T.Shot; png: Uint8Array; edit: unknown }
+  'screenshots:saveEdit': (id: string, edit: unknown, thumbnail: Uint8Array | null) => void
+  /** Opens a save dialog; without data the original is saved. Returns the path, or null when cancelled. */
+  'screenshots:saveAs': (id: string, format: 'png' | 'jpg' | 'webp', data?: Uint8Array) => string | null
+  /** Copies the original */
+  'screenshots:copy': (id: string) => void
+  'screenshots:show': (id: string) => void
+  /** To the bin of the system */
+  'screenshots:delete': (id: string) => void
+  /** Opens a folder dialog, or goes back to the standard folder */
+  'screenshots:folder': (to: 'pick' | 'standard' | 'keep') => string
+  /** What is wrong with a shortcut, per kind */
+  'screenshots:problems': () => Partial<Record<T.ShotKind, string>>
+  'screenshots:pauseShortcuts': (paused: boolean) => void
+  /** From the picker. What was chosen, in 0..1 of the display for an area. */
+  'screenshots:frozen': (displayId: string) => T.FrozenScreen
+  'screenshots:picked': (choice: { displayId: string; area?: T.Rect; windowId?: string } | null) => void
+  /** From the small preview */
+  'screenshots:preview': () => T.ShotPreview | null
+  'screenshots:closePreview': (openEditor?: boolean) => void
+
   // writing big files from a window
-  'files:beginSave': (suggestedName: string, ext: 'mp4' | 'gif' | 'png') => { token: string; path: string } | null
+  'files:beginSave': (suggestedName: string, ext: 'mp4' | 'webm' | 'mov' | 'gif' | 'png' | 'm4a' | 'wav' | 'srt') => { token: string; path: string } | null
   'files:write': (token: string, data: Uint8Array, position: number) => void
   'files:endSave': (token: string, ok: boolean) => void
   'files:copyImage': (png: Uint8Array) => void
@@ -121,6 +152,8 @@ export interface Events {
   'dictation:mic': { open: boolean; micId: string | null }
   'dictation:historyChanged': null
   'meetings:changed': { id: string }
+  /** done === total: finished or stopped */
+  'meetings:translating': { id: string; to: string; done: number; total: number }
   'meetings:live': { id: string; segments: T.Segment[]; partial?: string }
   'meetings:level': { mic: number; system: number }
   'meetings:callDetected': { app: NonNullable<T.Meeting['app']> }
@@ -130,6 +163,8 @@ export interface Events {
   'recorder:state': T.RecorderState
   'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions; /** Date.now() of the moment it counts from */ at?: number; cursor?: 'never' | 'always'; /** false: another program records the screen, only the rest is wanted */ screen?: boolean }
   'projects:changed': null
+  'screenshots:changed': null
+  'screenshots:preview': T.ShotPreview
 }
 
 export type RequestName = keyof Requests

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Meeting, Segment } from '@shared/types'
+import type { Meeting, Segment, TranslatedLine } from '@shared/types'
 import { Button, time } from '@/ui'
-import { edits, findAll, newSpeakerKey, segmentAt, speakerKeys, speakerName, uid, wordSpans, type Draft, type Match } from './logic'
+import { edits, findAll, newSpeakerKey, segmentAt, speakerKeys, speakerName, translationOf, uid, wordSpans, type Draft, type Match } from './logic'
 import { Icon, Popover, typing } from './parts'
 import { player, say, usePlayer } from './state'
 import { VirtualList, type ListHandle } from './virtual'
@@ -73,11 +73,14 @@ interface RowProps {
   flash: boolean
   editing: boolean
   locked: boolean
+  /** undefined: no translation is shown. null: this line has none yet */
+  other?: TranslatedLine | null
+  language?: string
   onEdit: (id: string | null, text?: string | null) => void
   onWho: (segment: Segment, anchor: Element) => void
   onMark: (segment: Segment) => void
 }
-const Row = memo(function Row({ segment, next, first, name, ink, marked, found, current, flash, editing, locked, onEdit, onWho, onMark }: RowProps) {
+const Row = memo(function Row({ segment, next, first, name, ink, marked, found, current, flash, editing, locked, other, language, onEdit, onWho, onMark }: RowProps) {
   const active = usePlayer((s) => s.t > 0 && s.t >= segment.start && s.t < next)
   const word = usePlayer((s) => {
     if (!segment.words || s.t <= 0 || s.t < segment.start || s.t >= next) return -1
@@ -92,6 +95,7 @@ const Row = memo(function Row({ segment, next, first, name, ink, marked, found, 
       <button type="button" className="mt-time" aria-label={`Go to ${time(segment.start)}`} onClick={() => player.seek(segment.start)}>{time(segment.start)}</button>
       <div className="mt-said">
         {first && <button type="button" className="mt-who" disabled={locked} title="Change who said this" onClick={(e) => onWho(segment, e.currentTarget)}>{name}</button>}
+        <div className={other === undefined ? undefined : 'mt-pair'}>
         {editing ? <Correct segment={segment} onDone={(text) => onEdit(null, text)} /> : (
           <p
             className="selectable"
@@ -103,6 +107,13 @@ const Row = memo(function Row({ segment, next, first, name, ink, marked, found, 
             onDoubleClick={() => { if (!locked) { getSelection()?.removeAllRanges(); onEdit(segment.id) } }}
           >{pieces(segment, spans, found, current, word)}</p>
         )}
+        {other !== undefined && (
+          <p className="mt-other selectable" lang={language} dir="auto">
+            {other?.text ?? <i>Not translated yet</i>}
+            {other?.check && <small className="mt-check-line" title={other.check}><Icon name="warning" size={13} />Check this line. {other.check}</small>}
+          </p>
+        )}
+        </div>
       </div>
       {!locked && !editing && (
         <div className="mt-tools">
@@ -158,7 +169,7 @@ function Who({ draft, meeting, segment, anchor, onClose }: { draft: Draft; meeti
   )
 }
 
-export function TranscriptView({ draft, meeting, heading }: { draft: Draft; meeting: Meeting; heading: boolean }) {
+export function TranscriptView({ draft, meeting }: { draft: Draft; meeting: Meeting }) {
   const { segments } = meeting.transcript
   const list = useRef<ListHandle>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -178,6 +189,7 @@ export function TranscriptView({ draft, meeting, heading }: { draft: Draft; meet
     for (const m of matches) rows.set(m.row, [...(rows.get(m.row) ?? []), m])
     return rows
   }, [matches])
+  const translated = meeting.translateTo ? meeting.translations?.[meeting.translateTo] : undefined
   const current = matches[Math.min(hit, matches.length - 1)] ?? null
 
   useEffect(() => { if (current) { usePlayer.setState({ follow: false }); list.current?.scrollTo(current.row) } }, [current?.row, current?.from, query])
@@ -232,7 +244,6 @@ export function TranscriptView({ draft, meeting, heading }: { draft: Draft; meet
   return (
     <section className="mt-transcript" aria-label="Transcript">
       <header className="mt-bar">
-        {heading && <h2>Transcript</h2>}
         <div className="mt-find">
           <Icon name="search" />
           <input
@@ -254,9 +265,9 @@ export function TranscriptView({ draft, meeting, heading }: { draft: Draft; meet
       </header>
       {segments.length ? (
         <VirtualList
-          items={segments} handle={list} label="Transcript text" className="mt-margin"
+          items={segments} handle={list} label="Transcript text"
           onUserScroll={() => usePlayer.getState().playing && usePlayer.setState({ follow: false })}
-          estimate={(s, i, width) => Math.ceil((s.text.length * 7) / Math.max(200, width - 130)) * 22 + 8 + (segments[i - 1]?.speaker !== s.speaker || !i ? 34 : 0)}
+          estimate={(s, i, width) => Math.ceil((s.text.length * 7) / Math.max(200, width - 130)) * 24 * (translated ? 2 : 1) + 8 + (segments[i - 1]?.speaker !== s.speaker || !i ? 34 : 0)}
           render={(s, i) => (
             <Row
               segment={s} next={segments[i + 1]?.start ?? Infinity} first={!i || segments[i - 1].speaker !== s.speaker}
@@ -264,6 +275,7 @@ export function TranscriptView({ draft, meeting, heading }: { draft: Draft; meet
               marked={meeting.highlights.some((h) => h.start < s.end && h.end > s.start)}
               found={byRow.get(i)} current={current?.row === i ? current : null}
               flash={flash === s.id} editing={editing === s.id} locked={locked}
+              other={translated ? translationOf(meeting, s) : undefined} language={meeting.translateTo ?? undefined}
               onEdit={editRow} onWho={onWho} onMark={onMark}
             />
           )}

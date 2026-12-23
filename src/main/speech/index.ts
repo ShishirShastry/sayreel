@@ -11,7 +11,7 @@ export const register: Register = (ctx) => {
   const root = process.env.SAYREEL_MODELS ? resolve(process.env.SAYREEL_MODELS) : join(ctx.paths.models, 'speech')
   const client = new SpeechClient(
     () => startWorker('recognize'),
-    (language) => models.pick(ctx.settings.get().speechModel, language ?? ctx.settings.get().language)
+    (language, live) => models.pick(ctx.settings.get().speechModel, language ?? ctx.settings.get().language, live)
   )
   const models: SpeechModels = new SpeechModels(root, () => client.stop('The speech model was removed.'))
   addModels(models)
@@ -21,9 +21,14 @@ export const register: Register = (ctx) => {
     transcribe: (pcm, options = {}) => client.transcribe(pcm, withDefaults(options)),
     live: (options) => client.live(withDefaults(options))
   }
+  /** The person's own name is said in most meetings. */
+  const withName = (words: string[]): string[] => {
+    const name = ctx.settings.get().meetings.myName.trim()
+    return name.length > 2 && !words.includes(name) ? [...words, name] : words
+  }
   /** What the caller leaves out comes from the settings. */
   const withDefaults = <T extends { language?: string; dictionary?: string[] }>(o: T): T => ({
-    ...o, language: o.language ?? ctx.settings.get().language, dictionary: o.dictionary ?? ctx.settings.get().dictionary
+    ...o, language: o.language ?? ctx.settings.get().language, dictionary: withName(o.dictionary ?? ctx.settings.get().dictionary)
   })
   // Loading takes a few seconds, so it is done before the first dictation, once the app itself has started.
   // On a computer with little memory the model loads when it is needed.

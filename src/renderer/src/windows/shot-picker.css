@@ -1,0 +1,14 @@
+.pick { position: fixed; inset: 0; overflow: hidden; cursor: crosshair; touch-action: none; }
+.pick.point { cursor: pointer; }
+.pick canvas { position: absolute; }
+.pick-shade { position: absolute; inset: 0; background: rgb(20 18 14 / 32%); pointer-events: none; }
+.pick-box { position: absolute; pointer-events: none; border-radius: 1px; outline: 1.5px solid #fff; box-shadow: 0 0 0 3px rgb(20 18 14 / 35%), 0 0 0 100vmax rgb(20 18 14 / 42%); }
+.pick-box.all { outline-offset: -6px; outline-width: 4px; border-radius: 0; }
+.pick-label { position: absolute; padding: 3px 9px; border-radius: 7px; background: rgb(20 18 14 / 82%); color: #fff; font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.pick-bar { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); padding: 6px; border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow); cursor: default; white-space: nowrap; transition: opacity 0.12s; }
+.pick-bar.away { opacity: 0; pointer-events: none; }
+.pick-list { position: absolute; inset: 120px 0 auto; margin: auto; width: min(760px, 90%); max-height: 70%; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); cursor: default; }
+.pick-list button { display: grid; gap: var(--s-2); padding: var(--s-2); border: 0; border-radius: var(--r-m); background: none; text-align: left; min-width: 0; }
+.pick-list button:hover { background: var(--hover); }
+.pick-list img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; }
+.pick-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MeetingListItem } from '@shared/types'
 import { on, invoke } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, Segmented, time } from '@/ui'
-import { appNames, byDay, lasting, message } from './logic'
+import { Button, Menu, time } from '@/ui'
+import { byDay, lasting, message } from './logic'
 import { Ask, Icon, ModelOffer, typing } from './parts'
 import { elapsedOf, importFile, startRecording, useModels, useRecording, type Active } from './state'
 
@@ -30,7 +30,6 @@ function Entry({ item, query, active }: { item: MeetingListItem; query: string; 
   return (
     <li>
       <button type="button" className={`mt-entry ${item.status}`} onClick={() => go(`meetings/${encodeURIComponent(item.id)}`)}>
-        <span className="mt-at">{clock(item.createdAt)}</span>
         <span className="mt-what">
           <strong><Found text={item.title || 'Untitled meeting'} query={query} /></strong>
           {live ? <span className="mt-state live">{active.paused ? 'Paused' : 'Recording now'}</span>
@@ -38,7 +37,7 @@ function Entry({ item, query, active }: { item: MeetingListItem; query: string; 
             : item.status === 'error' ? <span className="mt-state bad">{item.statusText || 'Something went wrong. Open it to try again.'}</span>
             : <span className="mt-preview"><Found text={item.preview || 'Nothing was said'} query={query} /></span>}
         </span>
-        <span className="mt-long">{live ? <Elapsed active={active} /> : item.duration > 0 && lasting(item.duration)}{item.app && <small>{appNames[item.app]}</small>}</span>
+        <span className="mt-long">{live ? <Elapsed active={active} /> : <>{clock(item.createdAt)}{item.duration > 0 && <small>{lasting(item.duration)}</small>}</>}</span>
       </button>
     </li>
   )
@@ -88,51 +87,57 @@ export function Library() {
     setStarting(false)
   }
   const record = active
-    ? <Button kind="primary" onClick={() => go(`meetings/${active.id}`)}><i className="mt-dot" />Recording, <Elapsed active={active} /></Button>
-    : <Button kind="primary" disabled={starting} onClick={() => void start()}><Icon name="record" />Start recording</Button>
-  const speech = <ModelOffer kind="speech" models={models}><p><b>One download to begin.</b> The speech model writes out what is said. It stays on this computer and works without internet.</p></ModelOffer>
+    ? <Button kind="primary" onClick={() => go(`meetings/${active.id}`)}><i className="mt-dot" /><Elapsed active={active} /></Button>
+    : <Button kind="primary" aria-label="Start recording" disabled={starting} onClick={() => void start()}><Icon name="record" />Record</Button>
+  const speech = <ModelOffer kind="speech" models={models}>Writing out what is said needs one download.</ModelOffer>
   const none = shown && !shown.query && !shown.items.length
 
   return (
     <div className="mt mt-library">
       <div className="mt-sheet">
-        <header className="mt-top">
-          <h1>Meetings</h1>
-          {!none && <><Button onClick={() => void importFile()}><Icon name="upload" />Import a file</Button>{record}</>}
-        </header>
         {none ? (
           <div className="mt-first">
-            <h2>Nothing written down yet</h2>
-            <p>Start recording when a call begins. Your microphone and the sound of the call are written out here as people speak, and a summary follows when you stop.</p>
+            <h1>Meetings</h1>
+            <p>Press Record when a call begins. You get everything that is said in writing, and a summary at the end.</p>
+            <div className="mt-buttons">{record}<Button kind="quiet" onClick={() => void importFile()}>Import a file</Button></div>
             {speech}
-            <div className="mt-buttons">{record}<Button onClick={() => void importFile()}><Icon name="upload" />Import a file</Button></div>
-            <p className="hint">Nothing leaves this computer. Tell the others that you are recording.</p>
+            <p className="mt-hint">It all stays on this computer. Tell the others that you are recording.</p>
           </div>
         ) : (
           <>
+            <header className="mt-top">
+              <h1>Meetings</h1>
+              <Menu label="More" items={[
+                { label: 'Import a file', icon: 'upload', onSelect: () => void importFile() },
+                { label: 'Ask all meetings', icon: 'sparkle', onSelect: () => setMode('ask') }
+              ]} />
+              {record}
+            </header>
             {speech}
-            <div className="mt-lookup">
-              <Segmented label="What to do" value={mode} onChange={setMode} options={[['find', 'Search'], ['ask', 'Ask']]} />
-              {mode === 'find' && (
+            {mode === 'ask' ? (
+              <div className="mt-askall">
+                <Button kind="quiet" onClick={() => setMode('find')}><Icon name="back" />Back to the list</Button>
+                <Ask id={null} titles={titles.current} models={models} autoFocus />
+              </div>
+            ) : (
+              <>
                 <div className="mt-find big">
                   <Icon name="search" />
-                  <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Titles, notes and everything that was said" aria-label="Search meetings" />
+                  <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Search everything that was said" aria-label="Search meetings" />
                   {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); search.current?.focus() }}><Icon name="close" /></button>}
                 </div>
-              )}
-              {mode === 'ask' && <span className="hint">Across all meetings</span>}
-            </div>
-            {mode === 'ask' && <Ask id={null} titles={titles.current} models={models} autoFocus />}
-            {error && <p className="mt-bad">Your meetings could not be read. {error}</p>}
-            {shown?.query.trim() && !shown.items.length && <p className="mt-nothing">No meeting mentions “{shown.query.trim()}”.</p>}
-            <div className="mt-days">
-              {days.map((d) => (
-                <section key={d.key} aria-label={`${d.label}, ${d.detail}`}>
-                  <h2>{d.label}<small>{d.detail}</small></h2>
-                  <ul>{d.items.map((m) => <Entry key={m.id} item={m} query={shown!.query} active={active} />)}</ul>
-                </section>
-              ))}
-            </div>
+                {error && <p className="mt-bad">Your meetings could not be read. {error}</p>}
+                {shown?.query.trim() && !shown.items.length && <p className="mt-nothing">No meeting mentions “{shown.query.trim()}”.</p>}
+                <div className="mt-days">
+                  {days.map((d) => (
+                    <section key={d.key} aria-label={`${d.label}, ${d.detail}`}>
+                      <h2>{d.label}{d.label !== 'Today' && d.label !== 'Yesterday' && `, ${d.detail}`}</h2>
+                      <ul>{d.items.map((m) => <Entry key={m.id} item={m} query={shown!.query} active={active} />)}</ul>
+                    </section>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

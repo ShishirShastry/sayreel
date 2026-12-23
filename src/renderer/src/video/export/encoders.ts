@@ -1,4 +1,5 @@
-import type { VideoCodec } from 'mediabunny'
+import { canEncodeAudio, type VideoCodec } from 'mediabunny'
+import type { ExportFormat } from './index'
 
 export interface VideoChoice {
   codec: VideoCodec
@@ -52,7 +53,30 @@ export function videoBitrate({ width, height, fps }: Shape, quality: 'small' | '
   return Math.round(base * ((width * height) / (1920 * 1080)) ** 0.8 * (fps / 30) ** 0.6)
 }
 
-function candidates(shape: Shape, bitrate: number): VideoChoice[] {
+// Level times 30, pixels per frame, pixels per second in the Main tier (H.265 table A.8)
+const hevcLevels: [number, number, number][] = [
+  [93, 983_040, 33_177_600],
+  [120, 2_228_224, 66_846_720],
+  [123, 2_228_224, 133_693_440],
+  [150, 8_912_896, 267_386_880],
+  [153, 8_912_896, 534_773_760],
+  [156, 8_912_896, 1_069_547_520],
+  [180, 35_651_584, 1_069_547_520],
+  [183, 35_651_584, 2_139_095_040]
+]
+export function hevcLevel({ width, height, fps }: Shape): number {
+  const pixels = width * height
+  return hevcLevels.find(([, frame, second]) => pixels <= frame && pixels * fps <= second)?.[0] ?? 186
+}
+
+/** What can go into each kind of file, best first */
+const codecsOf: Record<ExportFormat, VideoCodec[]> = {
+  mp4: ['avc', 'av1', 'vp9'], hevc: ['hevc'], webm: ['vp9', 'av1'], mov: ['avc', 'hevc'], gif: [], m4a: [], wav: []
+}
+/** Newer kinds need fewer bits for the same picture */
+export const bitsFor: Partial<Record<VideoCodec, number>> = { avc: 1, hevc: 0.65, av1: 0.65, vp9: 0.75 }
+
+export function candidates(shape: Shape, bitrate: number, format: ExportFormat = 'mp4'): VideoChoice[] {
   const list: VideoChoice[] = []
   const add = (codec: VideoCodec, string: string, rate: number, ...accelerations: VideoChoice['acceleration'][]): void => {
     for (const acceleration of accelerations) list.push({ codec, string, acceleration, bitrate: Math.round(rate) })
@@ -69,14 +93,28 @@ function candidates(shape: Shape, bitrate: number): VideoChoice[] {
   add('av1', `av01.0.${av1}.08`, bitrate * 0.65, 'prefer-hardware')
   add('vp9', `vp09.00.${vp9}.08`, bitrate * 0.75, 'prefer-hardware', 'prefer-software')
   add('av1', `av01.0.${av1}.08`, bitrate * 0.65, 'prefer-software')
-  return list
+  add('hevc', `hvc1.1.6.L${hevcLevel(shape)}.B0`, bitrate * 0.65, 'prefer-hardware', 'prefer-software')
+  return list.filter((c) => codecsOf[format].includes(c.codec))
 }
+
+/** A quick question to the computer, for the choices in the window. The export itself tries the encoder for real. */
+export async function canMake(format: ExportFormat, shape: Shape): Promise<boolean> {
+  if (format === 'gif' || format === 'wav') return true
+  if (format === 'm4a') return canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48_000, bitrate: 160_000 }).catch(() => false)
+  for (const c of candidates(shape, videoBitrate(shape, 'good'), format)) {
+    const answer = await VideoEncoder.isConfigSupported(configOf(c, shape)).catch(() => null)
+    if (answer?.supported) return true
+  }
+  return false
+}
+
+const configOf = (choice: VideoChoice, { width, height, fps }: Shape): VideoEncoderConfig => ({
+  codec: choice.string, width, height, bitrate: choice.bitrate, framerate: fps, hardwareAcceleration: choice.acceleration
+})
 
 /** Encoders sometimes promise more than they do, so each one has to make a real frame first. */
 async function works(choice: VideoChoice, { width, height, fps }: Shape): Promise<boolean> {
-  const config: VideoEncoderConfig = {
-    codec: choice.string, width, height, bitrate: choice.bitrate, framerate: fps, hardwareAcceleration: choice.acceleration
-  }
+  const config = configOf(choice, { width, height, fps })
   let encoder: VideoEncoder | undefined
   try {
     if (!(await VideoEncoder.isConfigSupported(config)).supported) return false
@@ -101,7 +139,7 @@ async function works(choice: VideoChoice, { width, height, fps }: Shape): Promis
   }
 }
 
-export async function chooseVideo(shape: Shape, bitrate: number): Promise<VideoChoice> {
-  for (const choice of candidates(shape, bitrate)) if (await works(choice, shape)) return choice
+export async function chooseVideo(shape: Shape, bitrate: number, format: ExportFormat): Promise<VideoChoice> {
+  for (const choice of candidates(shape, bitrate, format)) if (await works(choice, shape)) return choice
   throw new Error('This computer has no video encoder that can make this size. Choose a smaller size and try again.')
 }

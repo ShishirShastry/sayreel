@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, Empty, errorText, Icon, Menu, Popover, time, toast, toastError } from '@/ui'
+import { Button, Dialog, Empty, errorText, Icon, Menu, time, toast, toastError } from '@/ui'
 import * as A from './actions'
 import { peaksOf } from './edit'
 import { ExportButton } from './ExportPanel'
@@ -147,9 +147,6 @@ function Header() {
         }} />
       <Button kind="quiet" icon aria-label="Undo" title="Undo" disabled={!history.past.length} onClick={undo}><Icon name="undo" /></Button>
       <Button kind="quiet" icon aria-label="Redo" title="Redo" disabled={!history.future.length} onClick={redo}><Icon name="redo" /></Button>
-      <Popover label="Keyboard shortcuts" align="end" buttonClass="btn quiet icon" button={<Icon name="key" />}>
-        <dl className="shortcuts" tabIndex={0}>{shortcuts.map(([keys, what]) => <div key={keys}><dt>{keys}</dt><dd>{what}</dd></div>)}</dl>
-      </Popover>
       <ExportButton />
     </header>
   )
@@ -160,6 +157,7 @@ function Transport({ view, soundNote }: { view: { fullscreen(): void; zoom(step:
   const p = useProject()
   const clock = useRef<HTMLElement>(null)
   const [playing, setPlaying] = useState(false)
+  const [help, setHelp] = useState(false)
   useEffect(() => {
     if (!player) return
     player.onState = () => setPlaying(player.rate !== 0)
@@ -172,14 +170,19 @@ function Transport({ view, soundNote }: { view: { fullscreen(): void; zoom(step:
   return (
     <div className="ed-bar" role="toolbar" aria-label="Playing and cutting">
       <div>
+        <Menu label="Add" align="start" buttonClass="btn quiet" button={<><Icon name="plus" size={16} />Add</>} items={[
+          { label: 'Zoom', icon: 'zoomIn', onSelect: () => A.addRange('zoom') },
+          { label: 'Blur or highlight', icon: 'crop', onSelect: () => A.addRange('mask') },
+          ...(p.camera ? [{ label: 'Camera change', icon: 'camera' as const, onSelect: () => A.addRange('layout') }] : [])
+        ]} />
         <Button kind="quiet" title="Split at the playhead (S)" onClick={A.splitHere}><Icon name="scissors" size={16} />Split</Button>
-        <Button kind="quiet" icon aria-label="Delete what is selected" title="Delete what is selected" disabled={!selection} onClick={A.deleteSelected}><Icon name="trash" size={16} /></Button>
         <Menu label="Shorten" align="start" buttonClass="btn quiet" button={<><Icon name="clock" size={16} />Shorten</>} items={[
           { label: 'Speed up typing', icon: 'key', onSelect: A.speedUpTyping },
           { label: 'Remove silences', icon: 'speaker', disabled: !hasSound, onSelect: () => void A.proposeSilences(1) },
           { label: 'Remove short silences too', disabled: !hasSound, onSelect: () => void A.proposeSilences(0.5) },
           { label: 'Cut by words', icon: 'meetings', onSelect: () => set({ tab: 'transcript', selection: null }) }
         ]} />
+        {selection && <Button kind="quiet" icon aria-label="Delete what is selected" title="Delete what is selected" onClick={A.deleteSelected}><Icon name="trash" size={16} /></Button>}
       </div>
       <div className="ed-play">
         <Button icon aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop (Space)' : 'Play (Space)'} onClick={() => player?.toggle()}><Icon name={playing ? 'pause' : 'play'} /></Button>
@@ -187,10 +190,17 @@ function Transport({ view, soundNote }: { view: { fullscreen(): void; zoom(step:
       </div>
       <div className="ed-right">
         {soundNote && <span className="hint" role="status">{soundNote}</span>}
-        <Button kind="quiet" icon aria-label="Show more time" title="Show more time (−)" onClick={() => view.zoom(-1)}><span aria-hidden="true">−</span></Button>
-        <Button kind="quiet" title="Show the whole video (0)" onClick={() => view.zoom(0)}>Fit</Button>
-        <Button kind="quiet" icon aria-label="Show less time" title="Show less time (+)" onClick={() => view.zoom(1)}><Icon name="plus" size={16} /></Button>
         <Button kind="quiet" icon aria-label="Full screen" title="Full screen (F)" onClick={view.fullscreen}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 9.500V5h4.500M14.500 5H19v4.500M19 14.500V19h-4.500M9.500 19H5v-4.500" /></svg></Button>
+        <Menu label="More" items={[
+          { label: 'Timeline closer (+)', icon: 'zoomIn', onSelect: () => view.zoom(1) },
+          { label: 'Timeline wider (−)', onSelect: () => view.zoom(-1) },
+          { label: 'Whole video (0)', onSelect: () => view.zoom(0) },
+          '-',
+          { label: 'Keyboard shortcuts', icon: 'key', onSelect: () => setHelp(true) }
+        ]} />
+        <Dialog open={help} title="Keyboard shortcuts" onClose={() => setHelp(false)}>
+          <dl className="shortcuts">{shortcuts.map(([keys, what]) => <div key={keys}><dt>{keys}</dt><dd>{what}</dd></div>)}</dl>
+        </Dialog>
       </div>
     </div>
   )

@@ -106,15 +106,15 @@ export function Live({ draft, meeting, active }: { draft: Draft; meeting: Meetin
         <Button kind="quiet" icon aria-label="All meetings" title="All meetings" onClick={() => go('meetings')}><Icon name="back" size={18} /></Button>
         <div className="mt-name">
           <Writing single className="mt-title" aria-label="Title" placeholder="Untitled meeting" value={meeting.title} onEdit={(t) => edits.title(draft, t)} />
-          <p className="mt-meta">{meeting.app && <span>{appNames[meeting.app]}</span>}<span>The recording continues when you leave this page</span></p>
+          <p className="mt-meta">{meeting.app && <span>{appNames[meeting.app]}</span>}<span>Goes on when you leave this page</span></p>
         </div>
       </header>
       <div className={active.paused ? 'mt-deck paused' : 'mt-deck'}>
         <div className="mt-elapsed"><i className="mt-dot" /><b><Elapsed active={active} /></b><span>{active.paused ? 'Paused' : 'Recording'}</span></div>
         <Levels paused={active.paused} />
         <div className="mt-buttons">
-          <Button onClick={mark} title={`M, or ${mac ? 'Cmd' : 'Ctrl'}+Enter while writing notes`}><Icon name="mark" />Mark this moment{meeting.highlights.length > 0 && <small>{meeting.highlights.length}</small>}</Button>
-          <Button disabled={stopping} onClick={pause}><Icon name={active.paused ? 'record' : 'pause'} />{active.paused ? 'Continue' : 'Pause'}</Button>
+          <Button kind="quiet" onClick={mark} title={`M, or ${mac ? 'Cmd' : 'Ctrl'}+Enter while writing notes`}><Icon name="mark" />Mark this moment{meeting.highlights.length > 0 && <small>{meeting.highlights.length}</small>}</Button>
+          <Button kind="quiet" disabled={stopping} onClick={pause}><Icon name={active.paused ? 'record' : 'pause'} />{active.paused ? 'Continue' : 'Pause'}</Button>
           <Button kind="primary" disabled={stopping} onClick={() => void stop()}><Icon name="stop" solid />{stopping ? 'Stopping' : 'Stop'}</Button>
         </div>
       </div>
@@ -140,14 +140,14 @@ export function Live({ draft, meeting, active }: { draft: Draft; meeting: Meetin
           ) : (
             <div className="mt-nothing">
               <p>{active.paused ? 'Paused. Nothing is being recorded.' : 'Listening. Words appear here a few seconds after they are said.'}</p>
-              <ModelOffer kind="speech" models={models}><p>The sound is being kept, but writing it out needs the speech model.</p></ModelOffer>
+              <ModelOffer kind="speech" models={models}>The sound is kept, but writing it out needs the speech model.</ModelOffer>
             </div>
           )}
           {behind && <Button className="mt-follow" onClick={() => list.current?.toEnd()}><Icon name="chevronDown" />Latest</Button>}
         </section>
         <aside className="mt-side">
           <h2>Your notes</h2>
-          <Writing className="mt-notes" autoFocus aria-label="Your notes" placeholder="Only you see these. They help shape the summary." value={meeting.notes} onEdit={(t) => edits.notes(draft, t)} />
+          <Writing className="mt-notes" autoFocus aria-label="Your notes" placeholder="Only you see these" value={meeting.notes} onEdit={(t) => edits.notes(draft, t)} />
           <p className="hint mt-keys"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd> <kbd>Enter</kbd> marks this moment</p>
         </aside>
       </div>

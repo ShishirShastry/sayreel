@@ -16,9 +16,9 @@ function startWorker(): ReturnType<typeof utilityProcess.fork> {
 export const register: Register = (ctx) => {
   // A text model of one's own, for tests
   const own = process.env.SAYREEL_TEXT_MODEL
-  const client = new LlmClient(startWorker, () => own ?? models.pick(ctx.settings.get().textModel))
+  const client = new LlmClient(startWorker, (use) => (use === 'translate' && models.translator()) || (own ?? models.pick(ctx.settings.get().textModel)))
   const models: TextModels = new TextModels(join(ctx.paths.models, 'text'), () => client.stop('The text model was removed.'))
   addModels(models)
-  ctx.services.text = createText({ ready: client.ready, generate: (task, signal) => client.generate(task, signal) })
+  ctx.services.text = createText({ ready: client.ready, generate: (task, signal) => client.generate(task, signal), specialist: () => !!models.translator() })
   ctx.onQuit(() => client.stop('The app is closing.'))
 }

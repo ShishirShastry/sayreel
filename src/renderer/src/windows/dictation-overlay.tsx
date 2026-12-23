@@ -27,6 +27,9 @@ const worklet = `registerProcessor('dictation-mic', class extends AudioWorkletPr
 /** People press stop on the last syllable; listening goes on for a moment. */
 const TAIL = 280
 
+/** Bars of the waveform; one is 50 ms */
+const quiet: number[] = Array.from({ length: 18 }, () => 0)
+
 interface Mic { close: () => Promise<void> }
 
 function micMessage(error: unknown): string {
@@ -83,12 +86,12 @@ async function openMic(micId: string | null, onLevel: (level: number) => void, e
 }
 
 const icon = (path: string) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 )
 
 export default function Overlay() {
   const [state, setState] = useState<DictationState>({ phase: 'idle' })
-  const [levels, setLevels] = useState([0, 0, 0, 0, 0])
+  const [levels, setLevels] = useState(quiet)
   const [hearing, setHearing] = useState(false)
   const [long, setLong] = useState(false)
   const text = useRef<HTMLDivElement>(null)
@@ -103,7 +106,7 @@ export default function Overlay() {
       if (!owed) return
       owed = false
       setHearing(false)
-      setLevels([0, 0, 0, 0, 0])
+      setLevels(quiet)
       void invoke('dictation:audioDone', error)
     }
     const set = ({ open, micId }: { open: boolean; micId: string | null }): void => {
@@ -165,7 +168,7 @@ export default function Overlay() {
     <div className="dict-wrap">
       <div className={`dict-pill ${phase}`}>
         {phase === 'listening' && (
-          <div className={`dict-bars ${hearing ? '' : 'waiting'}`} aria-hidden="true">{levels.map((l, i) => <i key={i} style={{ height: 4 + l * 24 }} />)}</div>
+          <div className={`dict-bars ${hearing ? '' : 'waiting'}`} aria-hidden="true">{levels.map((l, i) => <i key={i} style={{ height: 3 + l * 19 }} />)}</div>
         )}
         {phase === 'working' && <div className="dict-mark"><div className="dict-spin" /></div>}
         {phase === 'done' && <div className="dict-mark">{icon('M3 8.5l3.5 3.5L13 4.5')}</div>}
@@ -176,7 +179,7 @@ export default function Overlay() {
         </div>
         <div className="dict-buttons">
           {live && <button type="button" aria-label="Cancel" title="Cancel (Esc)" onClick={() => void invoke('dictation:cancel')}>{icon('M4 4l8 8M12 4l-8 8')}</button>}
-          {phase === 'listening' && <button type="button" className="stop" aria-label="Stop and insert" title="Stop and insert" onClick={() => void invoke('dictation:stop')}>{icon('M3 8.5l3.5 3.5L13 4.5')}</button>}
+          {phase === 'listening' && <button type="button" className="stop" aria-label="Stop and insert" title="Stop and insert" onClick={() => void invoke('dictation:stop')}><i className="square" /></button>}
         </div>
       </div>
     </div>

@@ -4,7 +4,7 @@ import type { Range } from './edit'
 import * as H from './history'
 import type { Player } from './player'
 
-export type Tab = 'look' | 'cursor' | 'camera' | 'zoom' | 'sound' | 'captions' | 'transcript'
+export type Tab = 'look' | 'shape' | 'cursor' | 'camera' | 'zoom' | 'sound' | 'captions' | 'transcript'
 export type Selection = { type: 'clip' | 'zoom' | 'layout' | 'mask'; id: string } | null
 /** Something to pick on the preview */
 export type Tool = { kind: 'point' | 'mask'; id: string } | { kind: 'crop' } | null

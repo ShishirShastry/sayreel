@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { app, clipboard, ClipboardItem, dialog, nativeImage } from 'electron'
 import type { Context } from '../context'
 
-const kinds = { mp4: 'Video', gif: 'Animated picture', png: 'Picture' } as const
+const kinds = { mp4: 'Video', webm: 'Video', mov: 'Video', gif: 'Animated picture', png: 'Picture', m4a: 'Sound', wav: 'Sound', srt: 'Captions' } as const
 
 /** Writes one file in pieces, at any position. Nothing appears at `path` before it is complete. */
 export class PartFile {
@@ -51,7 +51,7 @@ export function registerFiles(ctx: Context): void {
     if (!Object.hasOwn(kinds, ext)) throw new Error('Unknown kind of file')
     const name = String(suggestedName).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Video'
     const options = {
-      defaultPath: join(app.getPath(ext === 'png' ? 'pictures' : 'videos'), `${name.replace(new RegExp(`\\.${ext}$`, 'i'), '')}.${ext}`),
+      defaultPath: join(app.getPath(ext === 'png' ? 'pictures' : ext === 'm4a' || ext === 'wav' ? 'music' : 'videos'), `${name.replace(new RegExp(`\\.${ext}$`, 'i'), '')}.${ext}`),
       filters: [{ name: kinds[ext], extensions: [ext] }]
     }
     const parent = ctx.getWindow('main')

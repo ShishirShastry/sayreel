@@ -52,7 +52,7 @@ it('home lists the newest things of every kind', () => {
   const list = recent(
     [{ id: 'm', title: 'Planning', createdAt: day(1), duration: 60, status: 'ready', preview: 'We chose blue' }],
     [{ id: 'd', createdAt: day(3), raw: '', text: 'Hello Bram', duration: 2, inserted: true }],
-    [{ id: 'v', title: 'Demo', createdAt: day(2), duration: 9 }], 2)
+    [{ id: 'v', title: 'Demo', createdAt: day(2), duration: 9 }], [], 2)
   expect(list.map((r) => r.id)).toEqual(['d', 'v'])
   expect(when(day(2), new Date(2026, 4, 3, 1))).toBe('Yesterday')
 })
