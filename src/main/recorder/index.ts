@@ -149,21 +149,28 @@ export const register: Register = (ctx: Context) => {
     }
   }
 
-  /** Starts the program that leaves the pointer out. null whenever it is missing or can't do it: then Electron records the screen. */
+  /** Starts the program that leaves the pointer out. null whenever it is missing or can't do it: then Electron records the screen. In the Tauri shell nothing else can, so the recording ends there. */
   async function openHelper(s: Session): Promise<HelperRun | null> {
     const command = findHelper({
       platform: process.platform, packaged: app.isPackaged, resources: process.resourcesPath, node: process.execPath,
       roots: [app.getAppPath(), join(app.getAppPath(), '..', '..')], override: process.env.SAYREEL_CAPTURE_HELPER
     })
-    if (!command || isWayland()) return null
+    const only = !!process.env.SAYREEL_SHELL
+    const without = (why: string): null => {
+      if (only && session === s && !s.finishing) void finish(s, why).catch(console.error)
+      return null
+    }
+    if (!command) return without('A part of Sayreel that records the screen is missing. Install Sayreel again.')
+    if (isWayland() && !only) return null
     // Without a known place the pointer can't be drawn later. The first place of a window takes a moment.
-    for (let i = 0; i < 40 && !s.place({ x: 0, y: 0 }); i++) {
+    for (let i = 0; i < 40 && !isWayland() && !s.place({ x: 0, y: 0 }); i++) {
       await new Promise((r) => setTimeout(r, 100))
       if (session !== s || s.finishing) return null
     }
-    if (!s.place({ x: 0, y: 0 })) return null
+    if (!s.place({ x: 0, y: 0 }) && !only) return null
     let target: { display: string } | { window: string }
-    if (s.display) {
+    if (isWayland()) target = { display: 'ask' }
+    else if (s.display) {
       const { x, y, width, height } = s.display.bounds
       const middle = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
       const at = process.platform === 'win32' ? screen.dipToScreenPoint(middle) : middle
@@ -178,10 +185,10 @@ export const register: Register = (ctx: Context) => {
     try {
       await run.ready
     } catch (error) {
-      console.warn('The screen is recorded with the pointer in it:', error)
+      console.warn(only ? 'The screen could not be recorded:' : 'The screen is recorded with the pointer in it:', error)
       await run.kill()
       await rm(output, { force: true })
-      return null
+      return without(error instanceof Error ? error.message : 'The screen could not be recorded.')
     }
     void run.ended.then((problem) => {
       if (session !== s || s.finishing) return

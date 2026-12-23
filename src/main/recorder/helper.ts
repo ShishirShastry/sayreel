@@ -31,7 +31,9 @@ export function findHelper(o: { platform: string; packaged: boolean; resources: 
   if (o.override && !o.packaged) {
     return /\.[cm]?js$/.test(o.override) ? { file: o.node, args: [o.override], env: { ELECTRON_RUN_AS_NODE: '1' } } : { file: o.override, args: [] }
   }
-  const [folder, name] = o.platform === 'darwin' ? ['mac', 'screen-capture'] : o.platform === 'win32' ? ['win', 'screen-capture.exe'] : []
+  const [folder, name] = o.platform === 'darwin' ? ['mac', 'screen-capture'] : o.platform === 'win32' ? ['win', 'screen-capture.exe']
+    // Only the Tauri shell needs one on Linux.
+    : o.platform === 'linux' && process.env.SAYREEL_SHELL ? ['linux', 'screen-capture'] : []
   if (!folder || !name) return null
   const places = o.packaged ? [join(o.resources, 'bin', name)] : o.roots.map((r) => join(r, 'native', 'bin', folder, name))
   const file = places.find((p) => existsSync(p))

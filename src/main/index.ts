@@ -35,6 +35,8 @@ const types: Record<string, string> = {
 }
 
 function serveMedia(paths: Context['paths']): void {
+  // The Tauri shell reads these files itself where it can.
+  ;(protocol as { folders?(all: Record<string, string>): void }).folders?.({ meetings: paths.meetings, projects: paths.projects })
   protocol.handle('sayreel-media', async (request) => {
     const url = new URL(request.url)
     const root = url.hostname === 'meetings' ? paths.meetings : url.hostname === 'projects' ? paths.projects : null

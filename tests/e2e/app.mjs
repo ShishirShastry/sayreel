@@ -3,8 +3,9 @@
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { _electron } from 'playwright-core'
-import electron from 'electron'
+
+// SHELL_KIND=tauri tests the Tauri app (tests/tauri/driver.mjs).
+const { _electron, default: electron } = process.env.SHELL_KIND === 'tauri' ? await import('../tauri/driver.mjs') : { ...await import('playwright-core'), ...await import('electron') }
 
 const target = resolve(process.argv[2] ?? 'out/main/index.js')
 const pictures = resolve(process.argv[3] ?? '/tmp/shell')

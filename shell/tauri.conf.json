@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sayreel",
+  "identifier": "app.sayreel.desktop",
+  "build": { "frontendDist": "../out/renderer" },
+  "app": { "windows": [], "macOSPrivateApi": true, "security": { "csp": null } },
+  "bundle": { "active": true, "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"], "license": "MIT", "category": "Productivity" }
+}

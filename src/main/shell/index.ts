@@ -7,6 +7,7 @@ import type { DeepPartial, Settings } from '@shared/types'
 import { version } from '../../../package.json'
 import type { Context } from '../context'
 import { isWayland } from '../lib/input'
+import { appProgram } from '../lib/program'
 import { setLaunchAtLogin } from './login'
 import { setAppMenu } from './menu'
 import { allowed, getPermissions, requestPermission } from './permissions'
@@ -104,8 +105,7 @@ export function register(ctx: Context, { call, storage, onEmit }: ShellTools): v
   })
   ctx.handle('app:restart', async () => {
     if (await call('meetings:active').catch(() => null) || state.recorder !== 'idle') throw new Error('Stop the recording first.')
-    // An AppImage runs from a temporary mount; APPIMAGE is the real file.
-    app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden'), ...(process.env.APPIMAGE && { execPath: process.env.APPIMAGE }) })
+    app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden'), execPath: appProgram() })
     app.quit()
   })
   ctx.handle('permissions:get', getPermissions)

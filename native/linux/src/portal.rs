@@ -22,7 +22,7 @@ async fn ask(window: bool) -> ashpd::Result<(Session<'static, Screencast<'static
     let portal = Screencast::new().await?;
     let session = portal.create_session().await?;
     let kind = if window { SourceType::Window } else { SourceType::Monitor };
-    portal.select_sources(&session, CursorMode::Hidden, kind.into(), false, None, PersistMode::DoNot).await?;
+    portal.select_sources(&session, CursorMode::Embedded, kind.into(), false, None, PersistMode::DoNot).await?;
     let answer = portal.start(&session, None).await?.response()?;
     let node = answer.streams().first().ok_or(ashpd::Error::NoResponse)?.pipe_wire_node_id();
     let remote = portal.open_pipe_wire_remote(&session).await?;

@@ -6,3 +6,5 @@ dist
 /fixtures/*.webm
 /fixtures/*.mp4
 .DS_Store
+shell/target
+shell/gen

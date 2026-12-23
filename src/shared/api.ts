@@ -180,6 +180,6 @@ export interface Events {
 export type RequestName = keyof Requests
 export type EventName = keyof Events
 
-/** Address of a stored file, playable in a window: sayreel-media://meetings/<id>/<file> or sayreel-media://projects/<id>/<file> */
+/** Address of a stored file, playable in a window: sayreel-media://meetings/<id>/<file> or sayreel-media://projects/<id>/<file>. The Tauri shell may have another base. */
 export const mediaUrl = (area: 'meetings' | 'projects', id: string, file: string): string =>
-  `sayreel-media://${area}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`
+  `${(globalThis as { sayreelMedia?: string }).sayreelMedia ?? 'sayreel-media://'}${area}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`

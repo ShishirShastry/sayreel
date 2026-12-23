@@ -13,8 +13,9 @@ if (!process.env.JOURNEY_SCREEN) {
   const done = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1280x800x24', process.execPath, self, ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, JOURNEY_SCREEN: '1' } })
   process.exit(done.status ?? 1)
 }
-const { _electron, chromium } = await import('playwright-core')
-const { default: electron } = await import('electron')
+const { chromium } = await import('playwright-core')
+// SHELL_KIND=tauri tests the Tauri app (tests/tauri/driver.mjs).
+const { _electron, default: electron } = process.env.SHELL_KIND === 'tauri' ? await import('../tauri/driver.mjs') : { ...await import('playwright-core'), ...await import('electron') }
 const root = resolve(self, '../../..')
 const pictures = resolve(process.env.PICTURES ?? join(tmpdir(), 'sayreel-extension'))
 mkdirSync(pictures, { recursive: true })

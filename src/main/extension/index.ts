@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { BrowserCall, Context } from '../context'
+import { appProgram } from '../lib/program'
 import type { ShellTools } from '../shell'
 import { install, uninstall } from './install'
 import { Link } from './link'
@@ -9,8 +10,7 @@ import { parse, type FromBrowser } from './messages'
 /** The browser extension: hears of calls the moment they start, and records on a press. */
 export async function register(ctx: Context, { call, onEmit }: Pick<ShellTools, 'call' | 'onEmit'>): Promise<void> {
   const folder = join(ctx.paths.data, 'browser')
-  // An AppImage runs from a temporary mount; APPIMAGE is the real file.
-  const program = process.env.APPIMAGE ?? process.execPath
+  const program = appProgram()
   const args = app.isPackaged ? [] : process.argv.slice(1).filter((a) => a !== '--hidden' && !/^--(inspect|remote-debugging)/.test(a))
   let set: string[] = []
   let problem: string | undefined

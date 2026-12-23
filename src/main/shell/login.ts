@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { appProgram } from '../lib/program'
 
 /** Quoting of the desktop entry format: inside double quotes, \ " ` and $ get a backslash; % is doubled. */
 export const desktopEntry = (program: string): string => {
@@ -17,8 +18,7 @@ export function setLaunchAtLogin(on: boolean): void {
   const file = join(folder, 'sayreel.desktop')
   if (!on) return rmSync(file, { force: true })
   mkdirSync(folder, { recursive: true })
-  // An AppImage runs from a temporary mount; APPIMAGE is the real file.
-  writeFileSync(file, desktopEntry(process.env.APPIMAGE ?? process.execPath))
+  writeFileSync(file, desktopEntry(appProgram()))
 }
 
 export const startedHidden = (): boolean =>
