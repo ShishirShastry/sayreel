@@ -118,6 +118,7 @@ It is not in the Chrome Web Store, so you add it by hand:
 1. In Sayreel, open **Settings** and turn on **Chrome extension**.
 2. In the browser, open `chrome://extensions` and turn on **Developer mode**.
 3. Press **Load unpacked** and choose the [`extension`](extension) folder.
+4. Reload call pages that were already open.
 
 [More about the extension](extension/README.md)
 
@@ -150,7 +151,7 @@ The first speech model also brings about 39 MB of helper files. Models make mist
 
 ## Run it
 
-You need [Node.js](https://nodejs.org) 22.12 or newer. On a Mac you also need macOS 13 or newer.
+You need [Node.js](https://nodejs.org) 22.12 or newer, in an even-numbered version. On a Mac you also need macOS 13 or newer.
 
 ```sh
 git clone https://github.com/ShishirShastry/sayreel.git
@@ -163,9 +164,9 @@ The first start downloads Electron, so it takes longer. The app then helps you w
 
 **On a Mac,** run `bash native/mac/build.sh` once before you record your screen. It builds a small program that keeps the pointer out of the recording, so the editor can draw it smoothly. It needs Apple's command line tools. Without it, the pointer is recorded as part of the picture.
 
-**On Linux with Wayland,** the app can't follow the pointer in other apps, so clicks don't add zooms, and shortcuts may not work. The buttons in the app do.
+**On Linux with Wayland,** the app can't follow the pointer in other apps, so clicks don't add zooms, and shortcuts may not work. The buttons in the app do. Dictated text usually goes to the clipboard, and you paste it yourself.
 
-To make an app you can install, run `npm run package -- mac`, or use `win` or `linux`.
+To make an app you can install, run `npm run package -- win` or `linux`. With `mac` you get an unsigned zip, and the command that signs it and makes a `.dmg` is printed at the end.
 
 ## Where it stands
 
