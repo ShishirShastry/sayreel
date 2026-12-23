@@ -1,5 +1,6 @@
 // Makes the app for one system, from any system:
-//   node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir] [--skip-build] [--out <built app folder>]
+//   node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir | --zip] [--skip-build] [--out <built app folder>]
+// --zip makes only a zip to unpack and start: the Windows installer needs Windows or a working Wine.
 // npm only installs native parts for the computer it runs on, so this copies the plain packages, fetches the
 // right native ones with `npm pack`, and runs electron-builder in that folder. Programs from native/bin/<system>/
 // go into resources/bin. Only the newest result for each system and processor stays in dist.
@@ -126,12 +127,12 @@ if (existsSync(helpers)) {
 const version = (name) => read(join(root, 'node_modules', name, 'package.json')).version
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: info.name, productName: info.productName, version: info.version, description: info.description, license: info.license,
-  author: 'Sayreel contributors', homepage: 'https://example.org/sayreel', type: info.type, main: info.main, desktopName: 'sayreel.desktop',
+  author: 'Sayreel contributors', homepage: 'https://github.com/ShishirShastry/sayreel', type: info.type, main: info.main, desktopName: 'sayreel.desktop',
   dependencies: Object.fromEntries(runtime.map((n) => [n, version(n)]))
 }, null, 2))
 
 run(process.execPath, [
-  join(root, 'node_modules/electron-builder/cli.js'), `--${os}`, ...(flag('--dir') || os === 'mac' ? ['dir'] : []), `--${arch}`,
+  join(root, 'node_modules/electron-builder/cli.js'), `--${os}`, ...(flag('--dir') || os === 'mac' ? ['dir'] : flag('--zip') ? ['zip'] : []), `--${arch}`,
   '--projectDir', stage, '--publish', 'never',
   `-c.electronVersion=${version('electron')}`, `-c.directories.output=${output}`
 ], { cwd: stage })
@@ -147,7 +148,7 @@ if (os === 'mac') {
   console.log(`\nNow sign it on a Mac:\n  bash finish-mac.sh ${basename(zip)}`)
 }
 
-if (os === 'win' && !flag('--dir')) {
+if (os === 'win' && !flag('--dir') && !flag('--zip')) {
   // It holds the whole app; a small one is what is left when making it was cut short.
   const setup = readdirSync(output).find((n) => n.endsWith('-setup.exe'))
   if (!setup || statSync(join(output, setup)).size < 50e6) throw new Error('The Windows installer is missing or incomplete')
