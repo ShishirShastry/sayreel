@@ -138,6 +138,12 @@ class Page extends EventEmitter {
     } catch { return null }
   }
   async screenshot({ path }) {
+    if (process.platform === 'win32') {
+      // The whole screen, because the test has it for itself
+      const code = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0,0,0,0,$p.Size); $p.Save('${path}')`
+      return void execFileSync('powershell.exe', ['-NoProfile', '-Command', code], { stdio: 'pipe' })
+    }
+    if (process.platform !== 'linux') return
     const { id } = await this.place()
     execFileSync('import', ['-window', id, path], { stdio: 'pipe' })
   }
