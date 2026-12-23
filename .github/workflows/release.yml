@@ -1,0 +1,77 @@
+# Makes the files for each system, starts each one once, and publishes them as a test version.
+# It only runs when somebody starts it by hand. "publish" off makes and tries the files without publishing.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      publish: { type: boolean, default: false, description: Publish the files }
+permissions:
+  contents: read
+concurrency: { group: release }
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: windows-latest, system: win }
+          - { runner: macos-latest, system: mac }
+          - { runner: ubuntu-latest, system: linux }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: mkdir files
+      - name: Windows installer
+        if: matrix.system == 'win'
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          CARGO_TARGET_DIR="$RUNNER_TEMP/capture" bash native/win/build.sh
+          node scripts/package.mjs win
+          cp dist/win-*/*-setup.exe files/
+          powershell -Command "Start-Process -Wait (Get-Item files/*-setup.exe).FullName /S"
+          echo "PROGRAM=$(cygpath -m "$LOCALAPPDATA")/Programs/Sayreel/Sayreel.exe" >> "$GITHUB_ENV"
+          ls "$LOCALAPPDATA/Programs" "$LOCALAPPDATA/Programs/Sayreel"
+      - name: Mac files
+        if: matrix.system == 'mac'
+        run: |
+          bash native/mac/build.sh
+          node scripts/package.mjs mac arm64
+          bash scripts/finish-mac.sh dist/mac-arm64-*/*-unsigned.zip "$RUNNER_TEMP/arm64"
+          cp "$RUNNER_TEMP/arm64"/*.dmg files/
+          echo "PROGRAM=$RUNNER_TEMP/arm64/Sayreel.app/Contents/MacOS/Sayreel" >> "$GITHUB_ENV"
+      - name: Linux files and the extension
+        if: matrix.system == 'linux'
+        run: |
+          node scripts/package.mjs linux
+          node scripts/extension.mjs
+          cp dist/linux-*/*.AppImage dist/linux-*/*.deb dist/sayreel-extension-*.zip files/
+          sudo apt-get install -y -q ./files/*.deb xvfb > /dev/null
+          echo "PROGRAM=/opt/Sayreel/sayreel" >> "$GITHUB_ENV"
+      - name: Start the installed app and open every page
+        timeout-minutes: 8
+        run: ${{ matrix.system == 'linux' && 'xvfb-run -a' || '' }} node tests/e2e/app.mjs "$PROGRAM" pictures
+      - run: ls -l files
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.system }}", path: files, if-no-files-found: error }
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          (cd files && sha256sum * | tee ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt files/
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --prerelease --title "Sayreel $version, test version" --notes-file docs/release-notes.md
