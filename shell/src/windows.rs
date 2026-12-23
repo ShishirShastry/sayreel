@@ -139,12 +139,23 @@ fn unseen(w: &WebviewWindow) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let ns = w.ns_window().map_err(|e| e.to_string())? as *const objc2_app_kit::NSWindow;
-        unsafe {
-            (*ns).setAlphaValue(0.0);
-            (*ns).setIgnoresMouseEvents(true);
-            (*ns).orderBack(None);
-        }
+        // Behind other windows a page counts as unseen too, unless WebKit is told not to look. The switch is not public.
+        w.with_webview(|view| unsafe {
+            let page = &*(view.inner() as *const objc2::runtime::AnyObject);
+            let switch = objc2::sel!(_setWindowOcclusionDetectionEnabled:);
+            let known: bool = objc2::msg_send![page, respondsToSelector: switch];
+            if known {
+                let _: () = objc2::msg_send![page, _setWindowOcclusionDetectionEnabled: false];
+            } else {
+                eprintln!("WebKit has no switch for covered windows any more. Recording may stop in the background.");
+            }
+            let ns = &*(view.ns_window() as *const objc2_app_kit::NSWindow);
+            ns.setCanHide(false);
+            ns.setAlphaValue(0.0);
+            ns.setIgnoresMouseEvents(true);
+            ns.orderBack(None);
+        })
+        .map_err(|e| e.to_string())?;
     }
     _ = w;
     Ok(())
