@@ -183,7 +183,10 @@ export const register: Register = (ctx) => {
         await sleep(1000)
         if (mine.signal.aborted) return null
       }
+      const had = !!ctx.getWindow('shot-preview')
       closePreview()
+      // As in hideOurs: the countdown has to leave the screen first.
+      if (had) await gone()
       const again = back
       const hidden = await hideOurs()
       back = () => { hidden(); again?.() }
@@ -219,6 +222,9 @@ export const register: Register = (ctx) => {
     }
   }
 
+  /** The system needs a moment to draw what was behind our windows. */
+  const gone = (): Promise<unknown> => sleep(process.platform === 'darwin' ? 250 : 180)
+
   /** Our own windows must not be in the picture. Returns what brings them back. */
   async function hideOurs(): Promise<() => void> {
     const main = ctx.getWindow('main')
@@ -226,8 +232,7 @@ export const register: Register = (ctx) => {
     const shown = BrowserWindow.getAllWindows().filter((w) => w.isVisible() && !w.isMinimized())
     if (!shown.length) return () => {}
     for (const w of shown) w.hide()
-    // The system needs a moment to draw what was behind them.
-    await sleep(process.platform === 'darwin' ? 250 : 180)
+    await gone()
     return () => {
       for (const w of shown) if (!w.isDestroyed()) { if (w === main && focused) w.show(); else w.showInactive() }
     }
