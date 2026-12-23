@@ -1,0 +1,63 @@
+# Uses the app on Windows the way a person would: dictates, records a meeting and the screen, takes a screenshot, imports a file.
+# Nothing is published. The speech models are kept between runs.
+name: Windows
+on:
+  push:
+    branches: [systems]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  use:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    env:
+      SAYREEL_MODELS: ${{ github.workspace }}/../models
+      PICTURES: ${{ github.workspace }}/pictures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../models
+          key: speech-models-1
+      - run: npm ci
+      - name: Speech models and spoken test files
+        run: |
+          mkdir -p "$SAYREEL_MODELS" && cd "$SAYREEL_MODELS"
+          from=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for x in asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 tts-models/vits-piper-en_US-libritts_r-medium; do
+            [ -d "$(basename $x)" ] || curl -fsSL --retry 3 "$from/$x.tar.bz2" | tar xj
+          done
+          [ -f silero_vad.onnx ] || curl -fsSLO --retry 3 $from/asr-models/silero_vad.onnx
+          [ -f nemo_en_titanet_small.onnx ] || curl -fsSLO --retry 3 $from/speaker-recongition-models/nemo_en_titanet_small.onnx
+          cd "$GITHUB_WORKSPACE" && node fixtures/make-speech.mjs
+      - name: Capture program and ffmpeg
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          CARGO_TARGET_DIR="$RUNNER_TEMP/capture" bash native/win/build.sh
+          choco install ffmpeg -y --no-progress > /dev/null
+      - run: npx tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        run: npm test
+      - run: npx electron-vite build
+      - name: Open every page
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: node tests/e2e/app.mjs out/main/index.js pictures
+      - name: Use it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: VERBOSE=1 node tests/journeys/desktop.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore

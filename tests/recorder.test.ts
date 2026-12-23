@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { InputEvent } from '../src/main/lib/input'
 
@@ -131,6 +131,6 @@ describe('files', () => {
   })
   it('refuses project names that lead elsewhere', () => {
     for (const id of ['..', '../x', 'a/b', '', '.', null, 'a\\b']) expect(() => projectFolder('/data', id)).toThrow()
-    expect(projectFolder('/data', '20260101-101010-abcde')).toBe('/data/20260101-101010-abcde')
+    expect(projectFolder('/data', '20260101-101010-abcde')).toBe(join(resolve('/data'), '20260101-101010-abcde'))
   })
 })

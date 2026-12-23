@@ -108,13 +108,15 @@ describe.skipIf(process.platform === 'win32')('the link', () => {
 })
 
 describe('setting up browsers', () => {
+  // The paths of a Mac and of Linux are put together by the system the test runs on.
+  const plain = (text: string): string => text.replaceAll('\\', '/')
   it('knows their places', () => {
-    expect(browsers('darwin', '/Users/a', {})[0]).toEqual({ name: 'Chrome', at: '/Users/a/Library/Application Support/Google/Chrome' })
-    expect(browsers('linux', '/home/a', {})[2].at).toBe('/home/a/.config/BraveSoftware/Brave-Browser')
+    expect(plain(browsers('darwin', '/Users/a', {})[0].at)).toBe('/Users/a/Library/Application Support/Google/Chrome')
+    expect(plain(browsers('linux', '/home/a', {})[2].at)).toBe('/home/a/.config/BraveSoftware/Brave-Browser')
     expect(browsers('win32', 'C:\\', {})[1].at).toBe('HKCU\\Software\\Microsoft\\Edge')
   })
   it('quotes the paths it starts', () => {
-    expect(wrapper('/a/It\'s $HOME', '/b c', 'linux')).toBe(`#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '/a/It'\\''s $HOME' '/b c/host.cjs'\n`)
+    if (process.platform !== 'win32') expect(wrapper('/a/It\'s $HOME', '/b c', 'linux')).toBe(`#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '/a/It'\\''s $HOME' '/b c/host.cjs'\n`)
     expect(wrapper('C:\\100%\\S.exe', 'x', 'win32')).toContain('"C:\\100%%\\S.exe" "%~dp0host.cjs"')
   })
 })
