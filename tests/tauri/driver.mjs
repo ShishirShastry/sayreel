@@ -171,7 +171,7 @@ class App extends EventEmitter {
     this.line = line
     line.on('error', () => {})
     line.on('close', () => { clearInterval(this.watch); for (const { fail } of this.asked.values()) fail(new Error('The app has been closed')); this.asked.clear() })
-    createInterface({ input: line }).on('line', (text) => {
+    createInterface({ input: line }).on('error', () => {}).on('line', (text) => {
       const m = JSON.parse(text)
       if ('problem' in m) return this.windows().find((p) => p.url() === m.url)?.emit('pageerror', new Error(m.problem))
       const { done, fail } = this.asked.get(m.id)

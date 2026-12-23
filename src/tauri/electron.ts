@@ -222,9 +222,14 @@ export class BrowserWindow extends EventEmitter {
     if (this.early) return void this.early.push([what, a])
     ask<State>(`window.${what}`, { w: this.label, ...a }).then(({ v }) => { if (!this.gone && v?.bounds) this.keep(v) }, (error: Error) => { if (!this.gone) console.error(`${what}:`, error.message) })
   }
-  show(): void { this.state = { ...this.state, visible: true, focused: true }; this.act('show') }
-  showInactive(): void { this.state = { ...this.state, visible: true }; this.act('show', { on: false }) }
-  hide(): void { this.state = { ...this.state, visible: false, focused: false }; this.act('hide') }
+  private seen(visible: boolean, focused: boolean): void {
+    const was = this.state.visible
+    this.state = { ...this.state, visible, focused }
+    if (was !== visible) this.emit(visible ? 'show' : 'hide')
+  }
+  show(): void { this.act('show'); this.seen(true, true) }
+  showInactive(): void { this.act('show', { on: false }); this.seen(true, this.state.focused) }
+  hide(): void { this.act('hide'); this.seen(false, false) }
   focus(): void { this.act('focus') }
   close(): void { this.hear('close') }
   destroy(): void {
@@ -400,8 +405,8 @@ async function still(kind: 'display' | 'window', id: string | number, max: Size)
 export const desktopCapturer = {
   async getSources({ types, thumbnailSize = { width: 150, height: 150 } }: { types: ('screen' | 'window')[]; thumbnailSize?: Size; fetchWindowIcons?: boolean }) {
     const none = !thumbnailSize.width || !thumbnailSize.height
-    // Small pictures come with the list. Large ones are screenshots, which are wanted sharp.
-    const small = thumbnailSize.width <= 640
+    // Small pictures come with the list, as JPEG. Others are screenshots, which must be exact.
+    const small = thumbnailSize.width <= 480 && thumbnailSize.height <= 300
     const found = await list(none || !small ? undefined : thumbnailSize)
     const picture = async (kind: 'display' | 'window', s: { id: string | number; thumbnail?: string }): Promise<NativeImage> =>
       none ? new NativeImage() : small ? (s.thumbnail ? decoded(Buffer.from(s.thumbnail, 'base64')) : new NativeImage()) : still(kind, s.id, thumbnailSize)

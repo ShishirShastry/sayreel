@@ -49,6 +49,8 @@ mkdirSync(profile, { recursive: true })
 mkdirSync(data)
 const { NODE_OPTIONS: _, ...clean } = process.env
 const env = { ...clean, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), SAYREEL_DATA: data, XDG_RUNTIME_DIR: home, PULSE_SERVER: `unix:${home}/server`, PULSE_COOKIE: `${home}/cookie` }
+// What the browser starts has to find the built app too.
+if (process.env.SHELL_KIND === 'tauri') Object.assign(env, { SAYREEL_NODE: process.execPath, SAYREEL_LOGIC: join(root, 'out/core/start.js') })
 const pulse = spawn('pulseaudio', ['-n', '--daemonize=no', '--exit-idle-time=-1', '--use-pid-file=no', '--disable-shm=yes',
   '-L', `module-native-protocol-unix socket=${home}/server auth-anonymous=1`,
   '-L', 'module-null-sink sink_name=speakers', '-L', 'module-null-sink sink_name=voice',
@@ -158,7 +160,8 @@ await step('opening a Meet page does nothing yet', async () => {
 })
 await step('joining brings the app up and shows the pill', async () => {
   const shown = main('return new Promise((r) => w.once("show", () => r(Date.now())))')
-  const listed = k.page.evaluate(() => new Promise((r) => window.sayreel.on('meetings:callDetected', () => r(Date.now()))))
+  await k.page.evaluate(() => { window.listed = new Promise((r) => window.sayreel.on('meetings:callDetected', () => r(Date.now()))) })
+  const listed = k.page.evaluate(() => window.listed)
   await meet.locator('#join').click()
   const at = await meet.evaluate(() => window.joinedAt)
   const times = [await shown - at, await listed - at].map(Math.round)
@@ -332,8 +335,9 @@ await step('the app is closed; a press opens it and records', async () => {
   return `${time} ms from the press`
 })
 await step('turning it off takes everything away', async () => {
-  // The app that the browser started: its lock names the process
-  const pid = Number(readlinkSync(join(data, 'SingletonLock')).split('-').pop())
+  // The app that the browser started. Electron's lock names the process.
+  const own = (pid) => { try { return /\/sayreel$/.test(readlinkSync(`/proc/${pid}/exe`)) && readFileSync(`/proc/${pid}/environ`, 'utf8').includes(`SAYREEL_DATA=${data}`) && !readFileSync(`/proc/${pid}/environ`, 'utf8').includes('ELECTRON_RUN_AS_NODE') } catch { return false } }
+  const pid = Number(process.env.SHELL_KIND === 'tauri' ? readdirSync('/proc').find(own) : readlinkSync(join(data, 'SingletonLock')).split('-').pop())
   process.kill(pid)
   await until(() => !existsSync(`/proc/${pid}`), 'the app to quit', 20)
   k = await openApp()
