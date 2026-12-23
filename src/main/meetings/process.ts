@@ -4,6 +4,7 @@ import type { ActionItem, Meeting, Segment } from '@shared/types'
 import type { Context } from '../context'
 import { PARTS } from './recording'
 import { mergeStreams, nameVoices, shift } from './segments'
+import { nameByPage, readSpeaking } from './speaking'
 import { removeQuietly, type MeetingStore } from './store'
 import { mixToStereo, RATE, readChannel, wavInfo } from './wav'
 
@@ -128,6 +129,9 @@ export class Processor {
       }
     }
     if (!this.store.has(id)) return
+    // The call page knows the names, but only for what the computer played.
+    const names = channels === 2 ? nameByPage(others, readSpeaking(this.store.folder(id))) : {}
+    others = others.map((s) => ({ ...s, speaker: oneKey(names, s.speaker) }))
     mic = mic.map((s, i) => ({ ...s, id: `m${i + 1}` }))
     others = others.map((s, i) => ({ ...s, id: `o${i + 1}` }))
     const segments = mergeStreams(mic, others)
@@ -136,7 +140,7 @@ export class Processor {
     if (!segments.length && now.transcript.segments.length) return
     const speakers: Record<string, string> = {}
     if (channels === 2) speakers.me = now.speakers.me || meetings.myName || 'Me'
-    for (const key of voices) speakers[key] = (redo && now.speakers[key]) || `Speaker ${key.slice(1)}`
+    for (const key of voices.filter((k) => oneKey(names, k) === k)) speakers[key] = (redo && now.speakers[key]) || names[key] || `Speaker ${key.slice(1)}`
     this.set(id, { transcript: { language: found, segments }, speakers })
   }
 
@@ -166,6 +170,9 @@ export class Processor {
     return [...given.filter((g) => !own.some((o) => o.id === g.id)), ...own]
   }
 }
+
+/** One person whose voice was taken for two keeps the first key. */
+const oneKey = (names: Record<string, string>, key = ''): string => Object.keys(names).find((k) => names[key] && names[k] === names[key]) ?? key
 
 /** Existing actions may have been edited or ticked: they stay, unless a new transcript was asked for and none is done. */
 export function mergeActions(old: ActionItem[], found: ActionItem[], renew: boolean): ActionItem[] {

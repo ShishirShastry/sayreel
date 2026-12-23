@@ -143,14 +143,15 @@ export class CallWatch {
 
   constructor(private readonly onCall: (call: Call) => void, private readonly sure: (call: Call) => boolean = () => false) {}
 
-  update(calls: Call[], quiet = false): void {
+  /** quiet: known already, for example because it is being recorded */
+  update(calls: Call[], quiet: (call: Call) => boolean = () => false): void {
     const now = new Map(calls.map((c) => [c.key, c]))
     for (const [key, call] of now) {
       const s = this.seen.get(key) ?? { looks: 0, gone: 0, told: false }
       this.seen.set(key, s)
       s.looks++
       s.gone = 0
-      if (quiet) s.told = true
+      if (quiet(call)) s.told = true
       if (s.told || (s.looks < 2 && !this.sure(call))) continue
       s.told = true
       this.onCall(call)

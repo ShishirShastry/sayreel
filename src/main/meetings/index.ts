@@ -4,7 +4,7 @@ import { basename, extname, join, resolve } from 'node:path'
 import { app, clipboard, ClipboardItem, desktopCapturer, dialog, Notification, shell, systemPreferences } from 'electron'
 import { mediaUrl } from '@shared/api'
 import type { Meeting } from '@shared/types'
-import type { Context, Register } from '../context'
+import type { BrowserCall, Context, Register } from '../context'
 import { CallWatch, look, type Call, type CallApp, nameFromTitles } from './detect'
 import { findHelper } from '../recorder/helper'
 import { exportMeeting, fileName, forClipboard, toDocx } from './export'
@@ -29,9 +29,13 @@ export const register: Register = async (ctx) => {
   let stopping: Promise<string | null> | undefined
   const imports = new Map<string, { writer: WavWriter; peak: number; source: string }>()
 
+  /** From the browser extension, the newest last */
+  let pages: BrowserCall[] = []
+  const joined = (): BrowserCall | undefined => pages.findLast((c) => c.joined)
+
   const changed = (id: string): void => ctx.emit('meetings:changed', { id })
   const closeWindowIfUnused = (): void => {
-    if (!recording && !starting && !imports.size) window.close()
+    if (!recording && !starting && !imports.size && !joined()) window.close()
   }
 
   // ---------- Recording ----------
@@ -39,10 +43,12 @@ export const register: Register = async (ctx) => {
     if (recording && !stopping) return Promise.resolve(recording.id)
     return (starting ??= (async () => {
       await stopping
+      const here = joined()
+      const called = opts.app ?? here?.app
       const date = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
-      const kind = opts.app && opts.app !== 'other' ? opts.app[0].toUpperCase() + opts.app.slice(1) : 'Meeting'
+      const kind = called && called !== 'other' ? called[0].toUpperCase() + called.slice(1) : 'Meeting'
       const m = store.create({
-        title: opts.title?.trim() || `${kind} on ${date}`, app: opts.app,
+        title: opts.title?.trim() || here?.title || `${kind} on ${date}`, app: called,
         speakers: { me: ctx.settings.get().meetings.myName || 'Me', them: 'Others' }
       })
       // When neither source works there is nothing to keep going for.
@@ -90,7 +96,7 @@ export const register: Register = async (ctx) => {
     recording.pause(!!paused)
     changed(recording.id)
   })
-  ctx.handle('meetings:active', () => (recording && !stopping ? { id: recording.id, startedAt: recording.startedAt, paused: recording.paused } : null))
+  ctx.handle('meetings:active', () => (recording && !stopping ? { id: recording.id, startedAt: recording.startedAt, paused: recording.paused, elapsed: recording.elapsed() } : null))
   ctx.handle('meetings:captureReady', (what) => window.ready(what))
   ctx.handle('meetings:audio', (source, pcm, t) => recording?.audio(source === 'mic' ? 'mic' : 'system', pcm, t))
   ctx.handle('meetings:captureError', (source, message) => recording?.failed(source === 'mic' ? 'mic' : 'system', message))
@@ -257,11 +263,27 @@ export const register: Register = async (ctx) => {
     else store.update(id, { status: 'error', statusText: undefined, error: 'The app closed before this was done, and no sound was saved. Record or import it again.' })
   }
 
-  watchCalls(ctx, () => !!recording || !!starting, (call) => start({ app: call.app }))
+  watchCalls(ctx, () => !!recording || !!starting, () => pages.length > 0, (call) => start({ app: call.app }))
+
+  ctx.services.calls = {
+    browser: (now) => {
+      const before = joined()
+      const fresh = now.find((c) => c.joined && !pages.some((p) => p.page === c.page && p.joined))
+      pages = now
+      // The hidden window is made ahead, without the microphone, so that a press records at once.
+      if (joined()) window.open().catch(() => {}) // start() tells what is wrong
+      else closeWindowIfUnused()
+      if (fresh && !recording && !starting && ctx.settings.get().meetings.detectCalls) void bringUp(ctx).then(() => ctx.emit('meetings:callDetected', { app: fresh.app }))
+      if (before && !joined()) ctx.emit('meetings:callEnded', null)
+    },
+    speaking: (name, on) => {
+      if (name !== ctx.settings.get().meetings.myName) recording?.speaking(name, on)
+    }
+  }
 }
 
 /** Notices a call and brings the app up, ready to record. It never records by itself. */
-function watchCalls(ctx: Context, isRecording: () => boolean, record: (call: Call) => Promise<string>): void {
+function watchCalls(ctx: Context, isRecording: () => boolean, hasPage: () => boolean, record: (call: Call) => Promise<string>): void {
   const shown = new Set<Notification>()
   const helper = findHelper({
     platform: process.platform, packaged: app.isPackaged, resources: process.resourcesPath, node: process.execPath,
@@ -292,7 +314,7 @@ function watchCalls(ctx: Context, isRecording: () => boolean, record: (call: Cal
     looking = true
     try {
       const calls = await look(new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)]), helper)
-      watch.update(await Promise.all(calls.map((c) => nameBrowserCall(c))), isRecording())
+      watch.update(await Promise.all(calls.map((c) => nameBrowserCall(c))), (call) => isRecording() || (call.key === 'browser' && hasPage()))
       failures = 0
     } catch (error) {
       // For example no sound server. Don't keep trying all day.

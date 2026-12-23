@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sayreel</title>
+<link rel="stylesheet" href="popup.css">
+<header>
+  <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="7.500" fill="#c8371f"/><circle cx="16" cy="16" r="11" fill="#fff9f2"/><g fill="#c8371f"><rect x="9.600" y="13" width="2.900" height="6" rx="1.450"/><rect x="14.550" y="9.600" width="2.900" height="12.800" rx="1.450"/><rect x="19.500" y="13" width="2.900" height="6" rx="1.450"/></g></svg>
+  <h1>Sayreel</h1>
+</header>
+<main hidden>
+  <button id="record"><span class="dot"></span><span class="words"><span id="label">Record a meeting</span><small id="hint">Tell the others that you are recording.</small></span></button>
+  <button id="screen"><svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="11.500" rx="2"/><path d="M9 20h6"/></svg>Record the screen or a tab</button>
+  <button id="screenshot"><svg viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></svg>Take a screenshot</button>
+  <button id="open"><svg viewBox="0 0 24 24"><path d="M9 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3M13 4h7v7M20 4l-9 9"/></svg>Open Sayreel</button>
+</main>
+<p id="missing" hidden>Get <a href="https://github.com/ShishirShastry/sayreel" target="_blank" rel="noreferrer">Sayreel</a>, then turn on “Chrome extension” in its settings.</p>
+<p id="error" role="alert" hidden></p>
+<script src="popup.js"></script>
+</html>

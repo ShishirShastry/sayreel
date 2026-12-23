@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Sayreel",
+  "version": "0.1.0",
+  "description": "Notices when you join a call and records it with the free Sayreel app on your own computer.",
+  "homepage_url": "https://github.com/ShishirShastry/sayreel",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq2edwbMEZ5oq0DjBgnb5IPHr2pjXyWN4gE9T/hHE1I8bBRZimAU4pwTVudW7n3UMDEUEq0sjB9/FeZRXXoOwySOodryxJhTU04lblbfyfe2FJhxfWdbdg+LmlSftWutiJSlCc24rlIzh8ElQQ6IRj6n7s+tdK1JaIEVhBuqqFnCkNa+P32CgiKpQN10J+ExM5oMqSTBgjaom+qpVo4cIOwg06aRd6K1kCoBJegGjHn4lJVLLlq4bXDwf9BgLP7skVEKh5r1lE2xUGdpXnBeNXhoF5cklRkUr2O4q3P80CGJwBTobLQdn3eog+6HyNTmyqHRT4AxM+7BL/H6CEAi08wIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Sayreel", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_scripts": [
+    { "matches": ["https://meet.google.com/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*"], "js": ["call.js"], "run_at": "document_idle" },
+    { "matches": ["https://*.zoom.us/wc/*"], "js": ["call.js"], "run_at": "document_idle", "all_frames": true }
+  ]
+}
