@@ -189,6 +189,15 @@ try {
     const refused = await page.evaluate(() => window.sayreel.invoke('app:openExternal', 'file:///etc/passwd').then(() => false, () => true))
     if (!refused) throw new Error('A file link was opened')
   })
+  await step('one Quit ends the app, also after its window was closed', async () => {
+    const program = app.process()
+    const ended = new Promise((r) => program.once('exit', () => r(true)))
+    await app.evaluate(({ app: a, BrowserWindow }) => {
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=main')).close()
+      setTimeout(() => a.quit(), 300)
+    })
+    if (!await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 10_000))])) throw new Error('The app still runs 10 s after Quit')
+  })
 } finally {
   const program = app.process()
   const done = app.close()

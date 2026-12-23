@@ -197,9 +197,10 @@ async function start(): Promise<void> {
 
   app.on('second-instance', () => void ctx.showMain())
   app.on('activate', () => void ctx.showMain())
-  // The app stays in the tray for shortcuts and call detection.
-  app.on('window-all-closed', () => {})
   let finished = false
+  // The app stays in the tray for shortcuts and call detection. Quitting also ends here instead of with "will-quit" when a
+  // window was only hidden before, and then the app has to be told once more.
+  app.on('window-all-closed', () => { if (finished) app.quit() })
   app.on('before-quit', (event) => {
     if (finished) return
     event.preventDefault()
