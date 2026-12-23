@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Say and reel: a recording disc whose slots are a voice. -->
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9472c"/><stop offset="1" stop-color="#bd3019"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffcf7"/><stop offset="1" stop-color="#fbeee2"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#a)"/>
+  <circle cx="512" cy="512" r="286" fill="url(#b)"/>
+  <g fill="#c8371f">
+    <rect x="352" y="434" width="72" height="156" rx="36"/>
+    <rect x="476" y="346" width="72" height="332" rx="36"/>
+    <rect x="600" y="434" width="72" height="156" rx="36"/>
+  </g>
+</svg>
