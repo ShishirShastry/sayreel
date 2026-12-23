@@ -1,0 +1,121 @@
+import type * as T from './types'
+
+/** Every request from a window to the main process. Names are "feature:action". */
+export interface Requests {
+  // shell
+  'settings:get': () => T.Settings
+  'settings:set': (patch: T.DeepPartial<T.Settings>) => T.Settings
+  'app:info': () => { version: string; platform: 'darwin' | 'win32' | 'linux'; wayland: boolean; dataFolder: string }
+  'app:openExternal': (url: string) => void
+  'app:showInFolder': (path: string) => void
+  'app:navigate': (route: string) => void
+  'permissions:get': () => Record<T.PermissionName, T.PermissionState>
+  'permissions:request': (name: T.PermissionName) => T.PermissionState
+
+  // models
+  'models:list': () => T.ModelInfo[]
+  'models:download': (id: string) => void
+  'models:cancel': (id: string) => void
+  'models:remove': (id: string) => void
+
+  // dictation
+  'dictation:start': () => void
+  'dictation:stop': () => void
+  'dictation:cancel': () => void
+  /** 16 kHz mono, from the overlay window that holds the microphone */
+  'dictation:audio': (pcm: Float32Array) => void
+  /** The overlay's microphone is closed and every audio piece was sent */
+  'dictation:audioDone': (error?: string) => void
+  'dictation:history': () => T.DictationEntry[]
+  'dictation:deleteEntry': (id: string) => void
+  'dictation:clearHistory': () => void
+  'dictation:copy': (id: string) => void
+  /** Try polishing on a piece of text without speaking */
+  'dictation:preview': (text: string, style: T.DictationStyle) => string
+
+  // meetings
+  'meetings:list': (query?: string) => T.MeetingListItem[]
+  'meetings:get': (id: string) => T.Meeting
+  'meetings:update': (id: string, patch: Partial<Pick<T.Meeting, 'title' | 'notes' | 'speakers' | 'actions' | 'highlights' | 'summary' | 'transcript'>>) => T.Meeting
+  'meetings:delete': (id: string) => void
+  'meetings:start': (opts?: { title?: string; app?: T.Meeting['app'] }) => string
+  'meetings:stop': () => string | null
+  'meetings:active': () => { id: string; startedAt: string; paused: boolean } | null
+  'meetings:pause': (paused: boolean) => void
+  /** From the hidden capture window. source: 'mic' is the person, 'system' is everybody else. 16 kHz mono. t = seconds since start */
+  'meetings:audio': (source: 'mic' | 'system', pcm: Float32Array, t: number) => void
+  'meetings:captureError': (source: 'mic' | 'system', message: string) => void
+  'meetings:captureDone': () => void
+  /** Opens a file picker when no path is given */
+  'meetings:import': (path?: string) => string | null
+  /** The capture window decodes imported files: whole file, 16 kHz mono, in pieces */
+  'meetings:importAudio': (id: string, pcm: Float32Array, last: boolean) => void
+  'meetings:retranscribe': (id: string) => void
+  'meetings:summarize': (id: string, templateId?: string) => T.Meeting
+  'meetings:templates': () => T.SummaryTemplate[]
+  /** meetingId null asks across all meetings */
+  'meetings:ask': (question: string, meetingId: string | null) => T.AskAnswer
+  /** Opens a save dialog. Returns the path, or null when cancelled. */
+  'meetings:export': (id: string, format: 'md' | 'txt' | 'srt' | 'docx' | 'json' | 'wav') => string | null
+  'meetings:copy': (id: string, what: 'summary' | 'transcript' | 'actions') => void
+
+  // screen recorder
+  'recorder:sources': () => T.CaptureSource[]
+  'recorder:pickRegion': (displayId?: string) => { displayId: string; rect: T.Rect } | null
+  'recorder:start': (options: T.RecordOptions) => void
+  'recorder:pause': (paused: boolean) => void
+  'recorder:stop': () => string | null
+  'recorder:cancel': () => void
+  'recorder:state': () => T.RecorderState
+  /** From the hidden capture window, which runs the MediaRecorders */
+  'recorder:chunk': (track: 'screen' | 'camera' | 'mic' | 'system', data: Uint8Array) => void
+  'recorder:trackInfo': (track: 'screen' | 'camera' | 'mic' | 'system', info: { startedAt: number; width?: number; height?: number; mime: string }) => void
+  'recorder:captureDone': (error?: string) => void
+
+  // video projects
+  'projects:list': () => T.VideoProjectListItem[]
+  'projects:get': (id: string) => { project: T.VideoProject; cursor: T.CursorTrack }
+  'projects:save': (project: T.VideoProject) => void
+  'projects:delete': (id: string) => void
+  'projects:thumbnail': (id: string, png: Uint8Array) => void
+  /** Opens a file picker and copies the picture or music into the project. Returns its file name. */
+  'projects:addFile': (id: string, kind: 'image' | 'audio') => string | null
+  /** Opens a file picker and makes a project from an existing video */
+  'projects:importVideo': () => string | null
+  /** Transcribes 16 kHz mono audio given by the editor */
+  'projects:transcribe': (id: string, pcm: Float32Array) => T.Transcript
+
+  // writing big files from a window
+  'files:beginSave': (suggestedName: string, ext: 'mp4' | 'gif' | 'png') => { token: string; path: string } | null
+  'files:write': (token: string, data: Uint8Array, position: number) => void
+  'files:endSave': (token: string, ok: boolean) => void
+  'files:copyImage': (png: Uint8Array) => void
+}
+
+/** Messages from the main process to windows */
+export interface Events {
+  'settings:changed': T.Settings
+  'app:navigate': string
+  'models:changed': T.ModelInfo[]
+  'dictation:state': T.DictationState
+  /** To the overlay: open or close the microphone */
+  'dictation:mic': { open: boolean; micId: string | null }
+  'dictation:historyChanged': null
+  'meetings:changed': { id: string }
+  'meetings:live': { id: string; segments: T.Segment[]; partial?: string }
+  'meetings:level': { mic: number; system: number }
+  'meetings:callDetected': { app: NonNullable<T.Meeting['app']> }
+  /** To the hidden capture window */
+  'meetings:capture': { action: 'start' | 'stop' | 'pause' | 'resume'; micId: string | null }
+  'meetings:decode': { id: string; url: string }
+  'recorder:state': T.RecorderState
+  'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions }
+  'projects:changed': null
+}
+
+export type RequestName = keyof Requests
+export type EventName = keyof Events
+
+/** Address of a stored file, playable in a window: kiroku-media://meetings/<id>/<file> or kiroku-media://projects/<id>/<file> */
+export const mediaUrl = (area: 'meetings' | 'projects', id: string, file: string): string =>
+  `kiroku-media://${area}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`

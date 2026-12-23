@@ -1,0 +1,8 @@
+node_modules
+out
+dist
+*.log
+/fixtures/*.wav
+/fixtures/*.webm
+/fixtures/*.mp4
+.DS_Store
