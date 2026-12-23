@@ -4,13 +4,14 @@ import { Keys } from '@/pages/dictation/shortcuts'
 import { showKeys, toAccelerator } from '@/pages/dictation/keys'
 import { invoke } from '@/lib/api'
 import { go } from '@/lib/route'
-import { Button, confirm, Dialog, Field, Icon, Row, Segmented, Switch, toastError } from '@/ui'
+import { Button, confirm, Dialog, Field, Icon, Row, Segmented, Switch } from '@/ui'
 import '../setup/shell-pages.css'
 import { About } from './about'
 import { Mic } from './mic'
 import { Models } from './models'
 import { PermissionList } from './permissions'
 import { save, useApp } from './state'
+import { StorageRow } from './storage'
 
 const sections = [['general', 'General'], ['speech', 'Voice'], ['models', 'Models'], ['meetings', 'Meetings'], ['recorder', 'Videos'], ['about', 'About']] as const
 type Section = (typeof sections)[number][0]
@@ -58,13 +59,11 @@ function General() {
         <h2>Permissions</h2>
         <div className="card"><PermissionList names={['microphone', 'screen', 'accessibility', 'camera']} /></div>
       </section>
-      {info && (
-        <div className="card">
-          <Row title="Your data" hint={<span className="selectable path">{info.dataFolder}</span>}>
-            <Button onClick={() => void invoke('app:showInFolder', info.dataFolder).catch(toastError)}><Icon name="folder" size={16} />Show folder</Button>
-          </Row>
-        </div>
-      )}
+      <section>
+        <h2>Where files are kept</h2>
+        <p className="hint">Short of space? Put the big files in a folder on another drive. Settings and dictated texts stay where they are.</p>
+        <div className="card"><StorageRow area="recordings" /><StorageRow area="models" /></div>
+      </section>
     </>
   )
 }

@@ -303,6 +303,22 @@ export class Draft {
 const put = <T extends { id: string }>(list: T[], item: T): T[] =>
   list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item]
 
+/** The new name also goes where the old one was written down: in the summary and beside the action items. */
+function renamed(m: Meeting, key: string, name: string): Patch {
+  const speakers = { ...m.speakers, [key]: name }
+  const old = speakerName(m.speakers, key)
+  // Two people with one name: nobody can tell who was meant.
+  if (old === name || speakerKeys(m).some((k) => k !== key && speakerName(m.speakers, k) === old)) return { speakers }
+  const safe = old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // Names like "Speaker 1" mean one person wherever they are. "Me" or "Mark" may be a word, so only the label before a sentence changes.
+  const where = /^Speaker \d+$/.test(old) ? new RegExp(`\\b${safe}\\b`, 'g') : new RegExp(`(?<=\\*\\*)${safe}(?=:?\\*\\*)`, 'g')
+  return {
+    speakers,
+    ...(m.summary && { summary: { ...m.summary, markdown: m.summary.markdown.replace(where, () => name) } }),
+    ...(m.actions.some((a) => a.owner === old) && { actions: m.actions.map((a) => (a.owner === old ? { ...a, owner: name } : a)) })
+  }
+}
+
 export const edits = {
   title: (d: Draft, title: string) => d.edit('title', () => ({ title })),
   notes: (d: Draft, notes: string) => d.edit('notes', () => ({ notes })),
@@ -314,7 +330,7 @@ export const edits = {
   highlight: (d: Draft, item: Highlight) =>
     d.edit(`highlight:${item.id}`, (m) => ({ highlights: put(m.highlights, item).sort((a, b) => a.start - b.start) })),
   removeHighlight: (d: Draft, id: string) => d.edit(`highlight:${id}`, (m) => ({ highlights: m.highlights.filter((h) => h.id !== id) })),
-  rename: (d: Draft, key: string, name: string) => d.edit(`speaker:${key}`, (m) => ({ speakers: { ...m.speakers, [key]: name } })),
+  rename: (d: Draft, key: string, name: string) => d.edit(`speaker:${key}`, (m) => renamed(m, key, name)),
   text: (d: Draft, id: string, text: string) =>
     d.edit(`text:${id}`, (m) => ({
       transcript: { ...m.transcript, segments: m.transcript.segments.map((s) => (s.id === id && s.text !== text ? retime(s, text) : s)) }

@@ -13,9 +13,13 @@ directories:
 files:
   - out/**
   - package.json
-  - '!**/*.map'
+  - '!**/*.{map,pdb,lib,exp,ilk,tsbuildinfo}'
   - '!**/*.d.ts'
   - '!**/*.md'
+# Our own small programs; scripts/package.mjs puts those of the target system into bin.
+extraResources:
+  - from: bin
+    to: bin
 # Native parts and the libraries beside them can't be loaded from inside an archive.
 asarUnpack:
   - node_modules/sherpa-onnx-*/**

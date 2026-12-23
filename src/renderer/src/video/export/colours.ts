@@ -7,11 +7,14 @@ const videoColours: VideoColorSpaceInit = { primaries: 'bt709', transfer: 'bt709
  * range of the canvas, which several players show with crushed blacks. Hardware encoders do this step themselves.
  */
 export class VideoColours {
-  private readonly rgba: Uint8Array
+  private rgba: Uint8Array
+  private before: Uint8Array
+  private first = true
   private readonly yuv: Uint8Array
 
   constructor(private readonly width: number, private readonly height: number) {
     this.rgba = new Uint8Array(width * height * 4)
+    this.before = new Uint8Array(width * height * 4)
     this.yuv = new Uint8Array((width * height * 3) / 2)
   }
 
@@ -23,19 +26,35 @@ export class VideoColours {
     } finally {
       frame.close()
     }
-    toVideo(this.rgba, width, height, this.yuv)
+    toVideo(this.rgba, width, height, this.yuv, this.first ? undefined : this.before)
+    this.first = false
+    ;[this.rgba, this.before] = [this.before, this.rgba]
     return new VideoSample(this.yuv, { format: 'I420', codedWidth: width, codedHeight: height, timestamp, duration, colorSpace: videoColours })
   }
 }
 
-/** RGBA to I420, BT.709 limited range, in whole numbers. Width and height must be even. */
-export function toVideo(rgba: Uint8Array, width: number, height: number, out: Uint8Array): void {
+/**
+ * RGBA to I420, BT.709 limited range, in whole numbers. Width and height must be even. With `before`, the picture that
+ * `out` still holds, lines that did not change are left as they are: on a screen that is most of them.
+ */
+export function toVideo(rgba: Uint8Array, width: number, height: number, out: Uint8Array, before?: Uint8Array): void {
   const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height) // little-endian on every supported computer
+  const old = before && new Uint32Array(before.buffer, before.byteOffset, width * height)
   let u = width * height
   let v = u + u / 4
   for (let y = 0; y < height; y += 2) {
     let a = y * width
     let b = a + width
+    if (old) {
+      const end = b + width
+      let i = a
+      while (i < end && pixels[i] === old[i]) i++
+      if (i === end) {
+        u += width / 2
+        v += width / 2
+        continue
+      }
+    }
     for (let x = 0; x < width; x += 2, a += 2, b += 2) {
       const p = pixels[a]
       const q = pixels[a + 1]

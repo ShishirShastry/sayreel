@@ -99,6 +99,8 @@ export class Recording {
   private base = 0
   private lanes = {} as Record<Source, Lane>
   private segments: Record<Source, Segment[]> = { mic: [], system: [] }
+  /** For ids. Never goes down, unlike the lists, from which echoes are taken out. */
+  private count: Record<Source, number> = { mic: 0, system: 0 }
   private awake = powerSaveBlocker.start('prevent-app-suspension')
   private timer: NodeJS.Timeout
   private saved = 0
@@ -181,7 +183,7 @@ export class Recording {
   private said(source: Source, s: Segment): void {
     if (this.closed || !s.text.trim()) return
     const mine = this.segments[source]
-    const segment: Segment = { ...s, id: `${source}-${mine.length + 1}`, speaker: source === 'mic' ? 'me' : 'them' }
+    const segment: Segment = { ...s, id: `${source}-${++this.count[source]}`, speaker: source === 'mic' ? 'me' : 'them' }
     mine.push(segment)
     const before = source === 'system' ? this.segments.mic.length : 0
     if (source === 'system') this.segments.mic = this.segments.mic.filter((m) => m.start < s.start - 30 || !isEcho(m, this.segments.system.slice(-20)))

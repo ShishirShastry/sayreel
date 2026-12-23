@@ -12,8 +12,8 @@ export interface WorkerProcess {
 
 interface Job {
   message(m: FromWorker): void
-  /** The worker is gone */
-  lost(error: Error): void
+  /** The worker is gone: it crashed, or was stopped on purpose */
+  lost(error: Error, stopped: boolean): void
 }
 
 const RATE = 16000
@@ -29,7 +29,9 @@ export class SpeechClient implements SpeechService {
   private readonly jobs = new Map<number, Job>()
   private nextJob = 1
   private idle: ReturnType<typeof setTimeout> | undefined
-  private stopReason: string | null = null
+  /** Settles when the workers that were stopped have closed their files */
+  private leaving: Promise<unknown> = Promise.resolve()
+  private loaded = ''
 
   constructor(private readonly start: () => WorkerProcess, private readonly pick: (language?: string) => ModelFiles | null) {}
 
@@ -90,16 +92,26 @@ export class SpeechClient implements SpeechService {
     return new Live(this, model, options)
   }
 
-  /** Ends the worker and everything it was doing. */
+  /** Ends the worker and everything it was doing. Work that comes in meanwhile gets a new worker. */
   async stop(reason: string): Promise<void> {
     const worker = this.worker
-    if (!worker) return
-    this.stopReason = reason
-    await new Promise<void>((done) => {
-      worker.on('exit', () => done())
+    if (worker) {
+      const gone = new Promise<void>((done) => {
+        worker.on('exit', () => done())
+        setTimeout(done, 3000).unref?.()
+      })
+      this.leaving = Promise.all([this.leaving, gone])
+      this.gone(new Error(reason), true)
       worker.kill()
-      setTimeout(done, 3000)
-    })
+    }
+    await this.leaving
+  }
+
+  private gone(error: Error, stopped: boolean): void {
+    this.worker = null
+    const lost = [...this.jobs.values()]
+    this.jobs.clear()
+    for (const job of lost) job.lost(error, stopped)
   }
 
   // ---- for the sessions
@@ -117,24 +129,24 @@ export class SpeechClient implements SpeechService {
     this.idle.unref?.()
   }
   send(message: ToWorker): void {
+    if ('model' in message) {
+      // Two models in one process would need twice the memory, so another one starts afresh when nothing else is running.
+      if (this.worker && this.loaded !== message.model.id && this.jobs.size === 1) {
+        const old = this.worker
+        this.worker = null
+        old.kill()
+      }
+      this.loaded = message.model.id
+    }
     if (!this.worker) {
       const worker = this.start()
       this.worker = worker
-      this.stopReason = null
       worker.on('message', (m) => this.jobs.get(m.job)?.message(m))
       worker.on('exit', () => {
-        if (this.worker !== worker) return
-        this.worker = null
-        const error = new Error(this.stopReason ?? CRASHED)
-        const lost = [...this.jobs.values()]
-        this.jobs.clear()
-        for (const job of lost) job.lost(error)
+        if (this.worker === worker) this.gone(new Error(CRASHED), false)
       })
     }
     this.worker.postMessage(message)
-  }
-  get stopping(): boolean {
-    return this.stopReason !== null
   }
 }
 
@@ -203,7 +215,7 @@ class Live implements LiveSession {
 
   private begin(): void {
     this.base = this.keptFrom
-    this.job = this.client.open({ message: (m) => this.message(m), lost: (e) => this.lost(e) })
+    this.job = this.client.open({ message: (m) => this.message(m), lost: (e, stopped) => this.lost(e, stopped) })
     this.client.send({
       type: 'start', job: this.job, model: this.model,
       options: { ...jobOptions(this.options, { live: true, partials: !!this.options.onPartial, total: 0 }), diarize: false }
@@ -229,9 +241,9 @@ class Live implements LiveSession {
     else if (m.type === 'error') this.close(new Error(m.message))
   }
 
-  private lost(error: Error): void {
+  private lost(error: Error, stopped: boolean): void {
     if (this.over) return
-    if (this.client.stopping || ++this.crashes > 2) return this.close(error)
+    if (stopped || ++this.crashes > 2) return this.close(error)
     this.begin()
   }
 

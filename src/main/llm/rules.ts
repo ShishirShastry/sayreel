@@ -156,7 +156,7 @@ function spokenPunctuation(text: string): string {
 
 // ---------- Self-corrections ----------
 const NUMBER_WORD = '(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine|thirty|fifteen|hundred|thousand|million))?'
-const NUMBER = `(?:[$€£₹]?\\d[\\d,]*(?:[.:]\\d+)?(?:%| percent)?|${NUMBER_WORD})(?: ?(?:[ap]\\.?m\\b\\.?|o'clock))?`
+const NUMBER = `(?:[$€£₹]?\\d+(?:,\\d{3})*(?:[.:]\\d+)?(?:%| percent)?|${NUMBER_WORD})(?: ?(?:[ap]\\.?m\\b\\.?|o'clock))?`
 const DAY = '(?:(?:next |this )?(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|today|tomorrow|tonight|next week|next month)'
 const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \\d{1,2}(?:st|nd|rd|th)?)?'
 const NAME = '\\p{Lu}[\\p{L}’\']+(?: \\p{Lu}[\\p{L}’\']+)?'
@@ -279,10 +279,10 @@ function listIn(text: string): string {
   if (bullets.length >= 2 && !/\b(a|the|this|that|each|every|last|first)$/i.test(text.slice(0, bullets[0]!.at))) return build(text, bullets, () => '- ')
 
   const styles: { words: (n: number) => string[] | undefined; least: number; comma: boolean }[] = [
-    { words: (n) => CARDINALS[n] && [`number ${CARDINALS[n]}`, `number ${n + 1}`], least: 2, comma: false },
+    { words: (n) => CARDINALS[n] ? [`number ${CARDINALS[n]}`, `number ${n + 1}`] : undefined, least: 2, comma: false },
     { words: (n) => ORDINALS[n], least: 3, comma: false },
     { words: (n) => ORDINALS[n], least: 2, comma: true },
-    { words: (n) => CARDINALS[n] && [CARDINALS[n]!, `${n + 1}`], least: 3, comma: true }
+    { words: (n) => CARDINALS[n] ? [CARDINALS[n]!, `${n + 1}`] : undefined, least: 3, comma: true }
   ]
   for (const style of styles) {
     const found: Marker[] = []
@@ -398,7 +398,7 @@ function tidy(text: string): string {
     .replace(/([.!?])\.(?!\.)(?<!\.\.\.)/g, '$1')
     .replace(/ *\n */g, '\n')
     .replace(/(^|\n)[,;.] */g, '$1')
-    .replace(/[,;](?=\n|$)/g, '')
+    .replace(/[,;]$/, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
@@ -408,7 +408,7 @@ function capitals(text: string): string {
     .replace(/(?<![\p{L}\p{N}'’.@/_-])i(?=(?:['’](?:m|ll|ve|d))?(?![\p{L}\p{N}'’@/_.-]|['’]))/gu, 'I')
     .replace(/(?<![\p{L}\p{N}'’.@/_-])i(?=['’](?:m|ll|ve|d)\b|[.](?:\s|$))/gu, 'I')
     .replace(/(^|\n)((?:\d+\. |- )?["“(]?)(\p{Ll})(?![\p{L}\p{N}]*(?:\p{Lu}|[@/]|\.\p{L}))/gu, (_m, a: string, b: string, c: string) => a + b + c.toUpperCase())
-    .replace(/(?<!\b(?:e\.g|i\.e|etc|vs|approx|no|mr|mrs|ms|dr|st|a\.m|p\.m)|\.\.)([.!?]["”)]? )(\p{Ll})(?![\p{L}\p{N}]*(?:\p{Lu}|[@/]|\.\p{L}))/giu, (_m, a: string, b: string) => a + b.toUpperCase())
+    .replace(/(?<!\b(?:e\.g|i\.e|etc|vs|approx|[Mm]r|[Mm]rs|[Mm]s|[Dd]r|[Ss]t|[Aa]\.m|[Pp]\.m)|\.\.)([.!?]["”)]? )(\p{Ll})(?![\p{L}\p{N}]*(?:\p{Lu}|[@/]|\.\p{L}))/gu, (_m, a: string, b: string) => a + b.toUpperCase())
 }
 
 const QUESTION = /^(what|how|when|where|why|who|which)(?:['’]s| (?:is|are|was|were|do|does|did|can|could|should|would|will|have|has)) |^how (?:much|many|long|often) |^(can|could|would|will|do|does|did|are|is|have|has|should) (?:you|we|i|he|she|it|they|there|this|that|the) /i

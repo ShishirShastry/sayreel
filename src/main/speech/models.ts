@@ -85,7 +85,7 @@ export class SpeechModels implements ModelProvider {
         const ready = !running && this.installed(e)
         return {
           id: e.id, kind: 'speech', name: e.name, description: e.description, license: e.license, recommended: e.recommended,
-          sizeMB: e.sizeMB + HELPERS_MB,
+          sizeMB: e.sizeMB + HELPERS_MB, spaceMB: Math.round(e.sizeMB + HELPERS_MB + (e.unpacked * 1.1 + 100e6) / 1.048576e6),
           state: running ? 'downloading' : ready ? 'ready' : error ? 'error' : 'missing',
           ...(running ? { progress: running.progress } : {}),
           ...(error && !ready && !running ? { error } : {})

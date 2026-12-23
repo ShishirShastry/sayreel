@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { toVideo } from '@/video/export/colours'
 import { avcLevel, fitSize } from '@/video/export/encoders'
 import { GifEncoder, lzw, makePalette } from '@/video/export/gif'
+import { exportShape } from '@/video/export/size'
+import type { VideoProject } from '@shared/types'
 
 /** A plain GIF reader, written separately from the encoder: returns the pictures as RGB and the times in 1/100 s. */
 function readGif(file: Uint8Array): { width: number; height: number; frames: { rgb: Uint8Array; delay: number }[] } {
@@ -143,6 +145,19 @@ describe('Video', () => {
     expect(wide.width / wide.height).toBeCloseTo(7680 / 2160, 1)
   })
 
+  it('takes the chosen size as the short side', () => {
+    const project = (aspect: string, width = 1920, height = 1080): VideoProject =>
+      ({ screen: { width, height }, crop: { x: 0, y: 0, width: 1, height: 1 }, style: { aspect } }) as VideoProject
+    const mp4 = { format: 'mp4', height: 1080, fps: 60, quality: 'good' } as const
+    const shape = (p: VideoProject, change = {}): string => Object.values(exportShape(p, { ...mp4, ...change })).join(' ')
+    expect(shape(project('16:9'))).toBe('1920 1080 60')
+    expect(shape(project('9:16'))).toBe('1080 1920 60')
+    expect(shape(project('9:16'), { height: 2160 })).toBe('2160 3840 60')
+    expect(shape(project('4:5'))).toBe('1080 1350 60')
+    expect(shape(project('source', 1170, 2532))).toBe('1080 2338 60')
+    expect(shape(project('9:16'), { format: 'gif', height: 720 })).toBe('540 960 24')
+  })
+
   it('turns colours into BT.709 video colours', () => {
     const rgba = new Uint8Array(4 * 4)
     const out = new Uint8Array(6)
@@ -158,5 +173,19 @@ describe('Video', () => {
     rgba.set([254, 0, 0, 255])
     toVideo(rgba, 2, 2, out)
     expect([out[1], out[4], out[5]]).toEqual([63, 102, 240])
+  })
+
+  it('gives the same picture when it only works on the lines that changed', () => {
+    const [w, h] = [8, 8]
+    const one = Uint8Array.from({ length: w * h * 4 }, (_, i) => (i * 37) & 255)
+    const two = one.slice()
+    two.set([9, 200, 30], (5 * w + 3) * 4)
+    const whole = new Uint8Array((w * h * 3) / 2)
+    const partly = new Uint8Array((w * h * 3) / 2)
+    toVideo(two, w, h, whole)
+    toVideo(one, w, h, partly)
+    expect(partly).not.toEqual(whole)
+    toVideo(two, w, h, partly, one)
+    expect(partly).toEqual(whole)
   })
 })

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import type { DeepPartial, ModelInfo, PermissionName, PermissionState, Settings } from '@shared/types'
+import type { DeepPartial, ModelInfo, PermissionName, PermissionState, Settings, StorageArea, StorageName } from '@shared/types'
 import { invoke, on } from '@/lib/api'
 import { toast, toastError } from '@/ui'
 
 interface AppInfo { version: string; platform: 'darwin' | 'win32' | 'linux'; wayland: boolean; dataFolder: string }
-interface Shared { settings?: Settings; info?: AppInfo; models?: ModelInfo[] }
+interface Shared { settings?: Settings; info?: AppInfo; models?: ModelInfo[]; storage?: Record<StorageName, StorageArea> }
 /** One copy for the whole main window; filled by loadApp. */
 export const useApp = create<Shared>(() => ({}))
 
@@ -21,6 +21,11 @@ export const save = (patch: DeepPartial<Settings>): Promise<void> =>
   invoke('settings:set', patch).then((settings) => useApp.setState({ settings }), (e) => { toast('The setting could not be saved.', { kind: 'error' }); console.warn(e) })
 
 export const size = (mb: number): string => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`)
+
+export const bytes = (n: number): string => size(n / 1e6)
+export const readStorage = (): Promise<void> => invoke('app:storage').then((storage) => useApp.setState({ storage }), (e) => console.warn(e))
+/** Room a model needs while it installs, in bytes */
+export const roomFor = (m: ModelInfo): number => (m.spaceMB ?? m.sizeMB * 1.05) * 1.048576e6
 
 export type Permissions = Record<PermissionName, PermissionState>
 /** Looks again while the window is visible, because the answer is given in the system's settings. */

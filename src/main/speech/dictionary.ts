@@ -5,7 +5,7 @@ import type { Word } from '@shared/types'
  *  - same letters: takes the dictionary's capitals and spacing ("git hub" -> "GitHub")
  *  - nearly the same: only for a word that the model itself wrote as a name (capital letter inside a sentence), that sounds alike
  */
-export interface FixOptions {
+interface FixOptions {
   /** Allow nearly the same words. Off for languages where every noun has a capital letter. */
   fuzzy?: boolean
 }
@@ -20,7 +20,7 @@ interface Entry {
 const plain = (s: string): string => s.normalize('NFKD').replace(/\p{Mn}(?<=[\u0300-\u036f])/gu, '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]/gu, '')
 
 /** Rough sound of a word: consonants that are often mixed up become one letter, vowels go. */
-export function soundOf(key: string): string {
+function soundOf(key: string): string {
   const s = key
     .replace(/^(kn|gn|pn)/, 'n').replace(/^wr/, 'r').replace(/ph/g, 'f').replace(/gh(?=t)/g, '').replace(/sch|sh|tch|ch/g, 'x')
     .replace(/th/g, 't').replace(/ck|qu|q/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/z/g, 's').replace(/d/g, 't')

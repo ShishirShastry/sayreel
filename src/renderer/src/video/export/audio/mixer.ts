@@ -149,7 +149,6 @@ export interface KnownMics {
 
 /** Makes the finished sound from start to end, in pieces, so that length does not matter for memory. */
 export class Mixer {
-  readonly channels = 2
   private at = 0
   private made = 0
   private readonly limiter: Limiter

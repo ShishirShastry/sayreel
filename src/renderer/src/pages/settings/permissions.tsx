@@ -23,6 +23,8 @@ export function PermissionList({ names }: { names: PermissionName[] }) {
   }
   // macOS gives screen access to an app only when it starts.
   const restart = info.platform === 'darwin' && asked.includes('screen') && state.screen !== 'granted'
+  // Nothing tells us whether Accessibility was refused, so it is always explained.
+  const help = info.platform === 'darwin' ? needed.filter((n) => state[n] === 'denied' || (state[n] === 'ask' && (n === 'accessibility' || asked.includes(n)))) : []
   return (
     <>
       {needed.map((name) => (
@@ -33,6 +35,21 @@ export function PermissionList({ names }: { names: PermissionName[] }) {
         </Row>
       ))}
       {restart && <p className="note"><Icon name="info" size={16} />Turned it on? Quit Kiroku and open it again: macOS applies this one only at the start.</p>}
+      {help.length > 0 && (
+        <details className="permission-help">
+          <summary>Turned on already, but still not allowed?</summary>
+          <p>macOS sees each new version of Kiroku as a new app, so an old permission stops working even though its switch is on. Give it again once:</p>
+          <ul>
+            {help.filter((n) => n === 'screen' || n === 'accessibility').map((n) => (
+              <li key={n}><strong>{permissionTexts[n].title}:</strong> in System Settings, under Privacy &amp; Security, open {n === 'screen' ? 'Screen & System Audio Recording' : 'Accessibility'}. Select Kiroku, press − to remove it, then press + and choose Kiroku in Applications.</li>
+            ))}
+            {help.filter((n) => n === 'microphone' || n === 'camera').map((n) => (
+              <li key={n}><strong>{permissionTexts[n].title}:</strong> switch Kiroku off and on again under Privacy &amp; Security. If that doesn’t help, paste this into Terminal and macOS asks again: <code className="selectable">tccutil reset {n === 'camera' ? 'Camera' : 'Microphone'} app.kiroku.desktop</code></li>
+            ))}
+          </ul>
+          <p>Then quit Kiroku and open it again.</p>
+        </details>
+      )}
     </>
   )
 }

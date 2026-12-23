@@ -1,13 +1,14 @@
 import { AudioSample, AudioSampleSource, canEncodeAudio, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSink, VideoSampleSource, type Input } from 'mediabunny'
 import { mediaUrl } from '@shared/api'
 import type { CursorTrack, MediaTrackFile, VideoProject } from '@shared/types'
-import { createCompositor, outputDuration, outputSize, toSource } from '@/video/engine'
+import { createCompositor, outputDuration, toSource } from '@/video/engine'
 import { Mixer, type KnownMics } from './audio/mixer'
 import { openMedia, openSound } from './audio/source'
 import { VideoColours } from './colours'
-import { chooseVideo, fitSize, videoBitrate } from './encoders'
+import { chooseVideo, videoBitrate } from './encoders'
 import { GifEncoder } from './gif'
 import type { ExportOptions } from './index'
+import { exportShape } from './size'
 
 export interface Job {
   project: VideoProject
@@ -33,9 +34,9 @@ export function runExport(job: Job, hooks: JobHooks): Promise<void> {
 async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Promise<void> {
   const { signal } = hooks
   const { fps, quality } = options
-  const wanted = outputSize(project, options.height)
-  const size = fitSize(wanted, fps)
-  if (size.width !== wanted.width) hooks.note(`The video is ${size.width} × ${size.height}, the largest size that players can show.`)
+  const { width, height } = exportShape(project, options)
+  const size = { width, height }
+  if (Math.min(width, height) < options.height) hooks.note(`The video is ${size.width} × ${size.height}, the largest size that players can show.`)
   const duration = outputDuration(project.clips)
   const frames = Math.max(1, Math.round(duration * fps))
   const video = await chooseVideo({ ...size, fps }, videoBitrate({ ...size, fps }, quality))
@@ -121,12 +122,9 @@ async function exportMp4({ project, cursor, options }: Job, hooks: JobHooks): Pr
 }
 
 async function exportGif({ project, cursor, options }: Job, hooks: JobHooks): Promise<void> {
-  const fps = options.fps > 15 ? 24 : 15
-  const wanted = outputSize(project, options.height)
-  const longest = { small: 640, good: 960, best: 1280 }[options.quality]
-  const scale = Math.min(1, longest / Math.max(wanted.width, wanted.height))
-  const size = { width: Math.round(wanted.width * scale), height: Math.round(wanted.height * scale) }
-  if (scale < 1 || fps < options.fps)
+  const { width, height, fps } = exportShape(project, options)
+  const size = { width, height }
+  if (Math.min(width, height) < options.height || fps < options.fps)
     hooks.note(`GIF files grow quickly, so this one is ${size.width} × ${size.height} with ${fps} frames a second.`)
   const duration = outputDuration(project.clips)
   const frames = Math.max(1, Math.round(duration * fps))

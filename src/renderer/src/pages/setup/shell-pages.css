@@ -28,6 +28,17 @@
 .model-action { display: flex; align-items: center; gap: var(--s-2); }
 .model-wide { grid-column: 1 / -1; }
 
+.move { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); padding: var(--s-3); border-radius: var(--r-m); background: var(--sunken); }
+.move > div { flex: 1; min-width: 0; }
+.move strong { font-weight: 550; }
+.setting:has(+ .move) { padding-bottom: var(--s-2); }
+.move + .setting { border-top: 1px solid var(--line); }
+.permission-help { padding: var(--s-3) 0; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
+.permission-help summary { color: var(--ink); font-weight: 550; }
+.permission-help p { margin-top: var(--s-2); }
+.permission-help ul { display: grid; gap: var(--s-2); margin: var(--s-2) 0 0; padding-left: 18px; }
+.permission-help code { padding: 1px 5px; border-radius: 4px; background: var(--sunken); color: var(--ink); font: 12px var(--mono); }
+
 .about { display: flex; align-items: center; gap: var(--s-4); }
 .settings .card.about { padding: var(--s-4); }
 .licences details + details { border-top: 1px solid var(--line); }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { nativeTheme, Notification, session, shell } from 'electron'
+import { app, dialog, nativeTheme, Notification, session, shell } from 'electron'
 import type { Requests, RequestName } from '@shared/api'
 import { defaultSettings } from '@shared/defaults'
 import type { DeepPartial, Settings } from '@shared/types'
@@ -10,6 +10,7 @@ import { isWayland } from '../lib/input'
 import { setLaunchAtLogin } from './login'
 import { setAppMenu } from './menu'
 import { allowed, getPermissions, requestPermission } from './permissions'
+import type { Storage } from './storage'
 import { createTray, type TrayState } from './tray'
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -51,6 +52,7 @@ export function createSettings(folder: string): Context['settings'] {
 export type Call = <K extends RequestName>(channel: K, ...args: Parameters<Requests[K]>) => Promise<Awaited<ReturnType<Requests[K]>>>
 export interface ShellTools {
   call: Call
+  storage: Storage
   /** Sees every message to the windows */
   onEmit(fn: (event: string, payload: unknown) => void): void
 }
@@ -58,7 +60,7 @@ export interface ShellTools {
 /** Paper or its dark counterpart, shown before the page is drawn. */
 export const windowColor = (): string => (nativeTheme.shouldUseDarkColors ? '#191816' : '#f6f5f2')
 
-export function register(ctx: Context, { call, onEmit }: ShellTools): void {
+export function register(ctx: Context, { call, storage, onEmit }: ShellTools): void {
   ctx.handle('settings:get', () => ctx.settings.get())
   ctx.handle('settings:set', (patch) => ctx.settings.set(patch))
 
@@ -83,20 +85,34 @@ export function register(ctx: Context, { call, onEmit }: ShellTools): void {
   })
   ctx.handle('app:showInFolder', async (path) => {
     if (!existsSync(path)) throw new Error('This file is no longer there')
-    if (resolve(path) === resolve(ctx.paths.data)) {
+    if ([...Object.values(ctx.paths), storage.folder('models'), storage.folder('recordings')].some((p) => resolve(p) === resolve(path))) {
       const problem = await shell.openPath(path)
       if (problem) throw new Error(problem)
     } else shell.showItemInFolder(path)
   })
   ctx.handle('app:navigate', (route) => ctx.showMain(route))
+  ctx.handle('app:storage', async () => ({ models: await storage.info('models'), recordings: await storage.info('recordings') }))
+  ctx.handle('app:setStorage', async (area, to) => {
+    if (to === 'pick') {
+      const main = ctx.getWindow('main')
+      const options = { title: `Folder for ${area === 'models' ? 'models' : 'recordings'}`, buttonLabel: 'Use this folder', properties: ['openDirectory' as const, 'createDirectory' as const] }
+      const { filePaths: [folder] } = await (main ? dialog.showOpenDialog(main, options) : dialog.showOpenDialog(options))
+      if (!folder) return false
+      await storage.choose(area, folder)
+    } else await storage.choose(area, to === 'standard' ? null : storage.folder(area))
+    return true
+  })
+  ctx.handle('app:restart', async () => {
+    if (await call('meetings:active').catch(() => null) || state.recorder !== 'idle') throw new Error('Stop the recording first.')
+    // An AppImage runs from a temporary mount; APPIMAGE is the real file.
+    app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden'), ...(process.env.APPIMAGE && { execPath: process.env.APPIMAGE }) })
+    app.quit()
+  })
   ctx.handle('permissions:get', getPermissions)
   ctx.handle('permissions:request', requestPermission)
 
   session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) => answer(allowed.has(permission)))
   session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed.has(permission))
-
-  // Chromium would fetch word lists from the internet. macOS has its own spelling check.
-  if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerEnabled(false)
 
   setAppMenu(ctx)
 

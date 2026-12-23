@@ -43,17 +43,20 @@ class Capture {
   private text = (e: unknown): string =>
     (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '')
 
-  async open(options: RecordOptions, cursor: 'never' | 'always'): Promise<void> {
+  async open(options: RecordOptions, cursor: 'never' | 'always', withScreen: boolean): Promise<void> {
     this.options = options
-    let screen: MediaStream
-    try {
-      const picture = { frameRate: { ideal: options.fps, max: options.fps }, cursor } as MediaTrackConstraints
+    let screen: MediaStream | undefined
+    let silent = false
+    // The computer's sound only comes together with a picture. Without the screen, that is a small one of this window.
+    if (withScreen || options.systemAudio) try {
+      const picture = (withScreen ? { frameRate: { ideal: options.fps, max: options.fps }, cursor } : { frameRate: 1 }) as MediaTrackConstraints
       const sound = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 2 }
       screen = await navigator.mediaDevices.getDisplayMedia({ video: picture, audio: options.systemAudio && sound })
       this.streams.push(screen)
     } catch (e) {
+      silent = true
       const text = reason(e, 'The screen or window', 'screen recording in your system settings')
-      throw new Error(options.systemAudio ? `${text} If that doesn’t help, turn off computer sound.` : text)
+      if (withScreen) throw new Error(options.systemAudio ? `${text} If that doesn’t help, turn off computer sound.` : text)
     }
     const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000 }
     const [mic, camera] = await Promise.all([
@@ -61,18 +64,20 @@ class Capture {
       options.cameraId && this.device({ video: { deviceId: { exact: options.cameraId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } }, 'The camera', 'camera in your system settings')
     ])
 
-    const track = screen.getVideoTracks()[0]
-    track.contentHint = 'detail'
-    track.addEventListener('ended', () => void this.end(performance.now()))
-    this.video.set('screen', new VideoRecorder({ ...this.common('screen', track), fps: options.fps }))
+    const track = withScreen ? screen!.getVideoTracks()[0] : undefined
+    if (track) {
+      track.contentHint = 'detail'
+      track.addEventListener('ended', () => void this.end(performance.now()))
+      this.video.set('screen', new VideoRecorder({ ...this.common('screen', track), fps: options.fps }))
+    }
     if (camera) this.video.set('camera', new VideoRecorder({ ...this.common('camera', camera.getVideoTracks()[0]), fps: 30, bitrate: 10e6 }))
     if (mic) this.audio.set('mic', new AudioRecorder({ ...this.common('mic', mic.getAudioTracks()[0]), bitrate: 128_000 }))
-    const system = screen.getAudioTracks()[0]
+    const system = silent ? undefined : screen?.getAudioTracks()[0]
     if (system) this.audio.set('system', new AudioRecorder({ ...this.common('system', system), bitrate: 192_000 }))
     await Promise.all([...this.video.values()].map((v) => v.ready))
 
     // Only trust what the system says it really does.
-    const settings = track.getSettings() as MediaTrackSettings & { cursor?: string }
+    const settings = (track?.getSettings() ?? {}) as MediaTrackSettings & { cursor?: string }
     await invoke('recorder:captureReady', 'streams', {
       cursorHidden: cursor === 'never' && settings.cursor === 'never',
       warning: options.systemAudio && !system ? 'The computer’s sound can’t be recorded here.' : undefined
@@ -102,7 +107,7 @@ class Capture {
     this.timer = setInterval(() => {
       const now = performance.now()
       for (const r of [...this.video.values(), ...this.audio.values()]) r.beat(now)
-      if (!this.picture && this.timeline.elapsed(now) > 1) this.picture = this.takePicture()
+      if (this.video.has('screen') && !this.picture && this.timeline.elapsed(now) > 1) this.picture = this.takePicture()
     }, 300)
   }
 
@@ -117,7 +122,7 @@ class Capture {
     clearInterval(this.timer)
     this.timeline.pause(at)
     const total = this.timeline.elapsed(at)
-    this.picture ??= this.timeline.started ? this.takePicture() : Promise.resolve(null)
+    this.picture ??= this.timeline.started && this.video.has('screen') ? this.takePicture() : Promise.resolve(null)
     const png = await this.picture
     if (this.timeline.started) {
       const results = await Promise.allSettled([...this.video.values(), ...this.audio.values()].map((r) => r.finish(total)))
@@ -140,11 +145,11 @@ class Capture {
 export default function Window() {
   useEffect(() => {
     const capture = new Capture()
-    const off = on('recorder:capture', ({ action, options, at, cursor }) => {
+    const off = on('recorder:capture', ({ action, options, at, cursor, screen }) => {
       // Both processes read the same wall clock; the difference is applied to a clock that never jumps.
       const moment = performance.now() - (at === undefined ? 0 : Date.now() - at)
       if (action === 'start' && options) {
-        capture.open(options, cursor ?? 'always').catch((error: unknown) => {
+        capture.open(options, cursor ?? 'always', screen !== false).catch((error: unknown) => {
           capture.close()
           void invoke('recorder:captureDone', error instanceof Error ? error.message : String(error))
         })

@@ -1,9 +1,10 @@
 // Makes the app for one system, from any system:
 //   node scripts/package.mjs <mac|win|linux> [arm64|x64] [--dir] [--skip-build] [--out <built app folder>]
 // npm only installs native parts for the computer it runs on, so this copies the plain packages, fetches the
-// right native ones with `npm pack`, and runs electron-builder in that folder. Each run uses a new folder.
+// right native ones with `npm pack`, and runs electron-builder in that folder. Programs from native/bin/<system>/
+// go into resources/bin. Only the newest result for each system and processor stays in dist.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, statSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +43,14 @@ const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace
 const output = join(root, 'dist', `${os}-${arch}-${stamp}`)
 mkdirSync(output, { recursive: true })
 const stage = mkdtempSync(join(tmpdir(), `kiroku-${os}-${arch}-`))
+let finished = false
+// Tells other runs that this folder is in use
+const building = join(output, '.building')
+writeFileSync(building, String(process.pid))
+process.on('exit', () => {
+  rmSync(stage, { recursive: true, force: true })
+  if (!finished) rmSync(output, { recursive: true, force: true })
+})
 
 // Folders inside a package that never run
 const unused = {
@@ -104,6 +113,16 @@ for (const [parent, names] of Object.entries(native)) {
 cpSync(app, join(stage, 'out'), { recursive: true })
 cpSync(join(root, 'build'), join(stage, 'build'), { recursive: true })
 cpSync(join(root, 'electron-builder.yml'), join(stage, 'electron-builder.yml'))
+// The folder must exist, or electron-builder complains
+const bin = join(stage, 'bin')
+mkdirSync(bin)
+const helpers = join(root, 'native/bin', os)
+if (existsSync(helpers)) {
+  cpSync(helpers, bin, { recursive: true, filter: (file) => !/\.(pdb|dSYM|map|lib|exp|o|obj)$/i.test(file) })
+  const programs = readdirSync(bin)
+  if (os !== 'win') for (const name of programs) chmodSync(join(bin, name), 0o755)
+  console.log(`Own programs: ${programs.join(', ') || 'none'}`)
+} else console.log(`No own programs for this system (${helpers} does not exist)`)
 const version = (name) => read(join(root, 'node_modules', name, 'package.json')).version
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: info.name, productName: info.productName, version: info.version, description: info.description, license: info.license,
@@ -127,4 +146,31 @@ if (os === 'mac') {
   cpSync(join(root, 'scripts/finish-mac.sh'), join(output, 'finish-mac.sh'))
   console.log(`\nNow sign it on a Mac:\n  bash finish-mac.sh ${basename(zip)}`)
 }
-console.log(`\nDone: ${output}\nThe prepared folder ${stage} is no longer needed.`)
+
+if (os === 'win' && !flag('--dir')) {
+  // It holds the whole app; a small one is what is left when making it was cut short.
+  const setup = readdirSync(output).find((n) => n.endsWith('-setup.exe'))
+  if (!setup || statSync(join(output, setup)).size < 50e6) throw new Error('The Windows installer is missing or incomplete')
+}
+
+// ---- only what people need, and only the newest
+if (!flag('--dir')) {
+  for (const name of readdirSync(output)) {
+    if (/-unpacked$|^mac(-arm64)?$|\.blockmap$|\.nsis\.7z$|^builder-.*\.ya?ml$|^latest.*\.yml$/.test(name)) rmSync(join(output, name), { recursive: true, force: true })
+  }
+} else for (const name of readdirSync(output)) if (/^builder-.*\.ya?ml$/.test(name)) rmSync(join(output, name))
+finished = true
+rmSync(building)
+const inUse = (folder) => {
+  try {
+    return !!process.kill(Number(readFileSync(join(folder, '.building'), 'utf8')), 0)
+  } catch {
+    return false
+  }
+}
+for (const name of readdirSync(join(root, 'dist'))) {
+  // A trial run with --dir doesn't replace real packages
+  if (flag('--dir') && readdirSync(join(root, 'dist', name)).some((n) => /\.(zip|exe|dmg|deb|AppImage)$/.test(n))) continue
+  if (new RegExp(`^${os}-${arch}-\\d{8}-\\d{6}$`).test(name) && name < basename(output) && !inUse(join(root, 'dist', name))) rmSync(join(root, 'dist', name), { recursive: true, force: true })
+}
+console.log(`\nDone: ${output}\n${readdirSync(output).map((n) => `  ${n}`).join('\n')}`)

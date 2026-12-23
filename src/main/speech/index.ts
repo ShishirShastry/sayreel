@@ -1,3 +1,4 @@
+import { totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Register } from '../context'
 import { addModels } from '../models'
@@ -24,5 +25,13 @@ export const register: Register = (ctx) => {
   const withDefaults = <T extends { language?: string; dictionary?: string[] }>(o: T): T => ({
     ...o, language: o.language ?? ctx.settings.get().language, dictionary: o.dictionary ?? ctx.settings.get().dictionary
   })
-  ctx.onQuit(() => client.stop('The app is closing.'))
+  // Loading takes a few seconds, so it is done before the first dictation, once the app itself has started.
+  // On a computer with little memory the model loads when it is needed.
+  const early = setTimeout(() => {
+    if (totalmem() > 7e9) client.warmUp().catch((e) => console.error('Speech could not be loaded ahead:', e))
+  }, 4000)
+  ctx.onQuit(() => {
+    clearTimeout(early)
+    return client.stop('The app is closing.')
+  })
 }

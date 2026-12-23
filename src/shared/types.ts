@@ -8,6 +8,8 @@ export interface ModelInfo {
   name: string
   description: string
   sizeMB: number
+  /** Free space needed while it installs, when that is more than sizeMB */
+  spaceMB?: number
   license: string
   state: ModelState
   /** 0..1 while downloading */
@@ -367,6 +369,20 @@ export interface Settings {
 }
 
 export type DeepPartial<T> = T extends unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T
+
+/** What can live in a folder of the person's choice */
+export type StorageName = 'models' | 'recordings'
+export interface StorageArea {
+  folder: string
+  /** It is the folder the app chose itself */
+  standard: boolean
+  /** Bytes */
+  used: number
+  free: number | null
+  /** Chosen, used after a restart */
+  next: string | null
+  nextFree: number | null
+}
 
 export type PermissionName = 'microphone' | 'camera' | 'screen' | 'accessibility'
 export type PermissionState = 'granted' | 'denied' | 'ask' | 'not-needed'

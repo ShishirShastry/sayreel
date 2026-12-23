@@ -7,14 +7,14 @@ import type { Meeting, Segment } from '@shared/types'
 import type { Context } from '../src/main/context'
 import { defaultSettings } from '@shared/defaults'
 
-vi.mock('electron', () => ({ app: { commandLine: { getSwitchValue: () => '', appendSwitch: () => {} } }, powerSaveBlocker: {}, systemPreferences: {} }))
+vi.mock('electron', () => ({ app: { commandLine: { getSwitchValue: () => '', appendSwitch: () => {} } }, powerSaveBlocker: { start: () => 1, stop: () => {}, isStarted: () => false }, systemPreferences: {} }))
 import { CallWatch, fromMac, fromPactl, fromPipewire, fromWindows, type Call } from '../src/main/meetings/detect'
 import { exportMeeting, fileName, forClipboard } from '../src/main/meetings/export'
 import { isEcho, mergeStreams, nameVoices } from '../src/main/meetings/segments'
 import { MeetingStore } from '../src/main/meetings/store'
 import { mixToStereo, readChannel, WavWriter, wavInfo } from '../src/main/meetings/wav'
 import { Processor } from '../src/main/meetings/process'
-import { Lane } from '../src/main/meetings/recording'
+import { CaptureWindow, Lane, Recording } from '../src/main/meetings/recording'
 import { Resampler } from '../src/renderer/src/lib/pcm'
 
 const folder = (): string => mkdtempSync(join(tmpdir(), 'meetings-'))
@@ -223,4 +223,21 @@ describe('after a recording', () => {
     expect(b.store.get(b.id)).toMatchObject({ status: 'error', audioFile: 'audio.wav' })
     expect(b.store.get(b.id).error).toContain('No speech model')
   })
+})
+
+it('gives every live segment an id of its own, also after an echo was taken out', async () => {
+  const store = new MeetingStore(folder())
+  await store.load()
+  const { id } = store.create({ title: 'Live' })
+  const sent: string[] = []
+  const ctx = { emit: (event: string, e: { segments: Segment[] }) => { if (event === 'meetings:live') sent.push(...e.segments.map((s) => s.id)) } } as unknown as Context
+  const recording = new Recording(ctx, store, new CaptureWindow(ctx), id, () => {})
+  clearInterval(recording['timer'])
+  const say = (source: 'mic' | 'system', start: number, text: string): void => recording['said'](source, seg('', start, start + 2, text))
+  say('mic', 0, 'Good morning everyone')
+  say('mic', 5, 'the budget is nearly spent')
+  say('system', 5, 'the budget is nearly spent') // the microphone had heard the loudspeakers
+  say('mic', 10, 'Then we wait until May')
+  expect(sent).toEqual(['mic-1', 'mic-2', 'system-1', 'mic-3'])
+  expect(store.get(id).transcript.segments.map((s) => s.id)).toEqual(['mic-1', 'system-1', 'mic-3'])
 })

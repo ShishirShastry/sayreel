@@ -6,15 +6,18 @@ import { Mark } from '@/ui/mark'
 import { ModelCard } from '../settings/models'
 import { PermissionList } from '../settings/permissions'
 import { save, useApp } from '../settings/state'
+import { StorageRow } from '../settings/storage'
 import './shell-pages.css'
 
 const steps = ['Welcome', 'Permissions', 'Models'] as const
 
 export default function Setup() {
-  const [step, setStep] = useState(0)
+  // Changing the folder for models restarts the app; carry on at the same step then.
+  const [step, set] = useState(() => Math.min(2, Number(localStorage.getItem('setup-step')) || 0))
+  const setStep = (n: number): void => { localStorage.setItem('setup-step', String(n)); set(n) }
   const { settings, models = [], info } = useApp()
   if (!settings) return null
-  const finish = (): void => { void save({ onboarded: true }); go('home') }
+  const finish = (): void => { localStorage.removeItem('setup-step'); void save({ onboarded: true }); go('home') }
   const pick = (kind: 'speech' | 'text') => {
     const of = models.filter((m) => m.kind === kind)
     const wanted = kind === 'speech' ? settings.speechModel : settings.textModel
@@ -55,6 +58,7 @@ export default function Setup() {
             <p className="lead">These files run on your computer. You need them only once, and you can keep using the app while they arrive.</p>
             {speech && <div className="card"><div className="eyebrow">Needed for meetings and dictation</div><ModelCard model={speech} active simple /></div>}
             {text && <div className="card"><div className="eyebrow">Optional, for better summaries and questions</div><ModelCard model={{ ...text, recommended: false }} active simple /></div>}
+            {(speech || text) && <div className="card"><StorageRow area="models" simple /></div>}
             {!speech && !text && <div className="card"><p className="hint">No models are offered in this version.</p></div>}
             {models.length > 2 && <p className="hint">Other sizes and languages are in Settings, under Models.</p>}
           </section>

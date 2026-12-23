@@ -119,6 +119,19 @@ try {
       if (wide > 1) throw new Error(`${name} is ${wide} px too wide`)
     }
   })
+  await step('no part of the settings is cut off at 900 px', async () => {
+    for (const t of ['light', 'dark']) {
+      await theme(t)
+      for (const name of ['general', 'speech', 'models', 'meetings', 'recorder', 'about']) {
+        await page.evaluate((n) => window.kiroku.invoke('app:navigate', `settings/${n}`), name)
+        await page.waitForTimeout(250)
+        await shot(`settings-${name}-900-${t}`)
+        const wide = await page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollWidth - p.clientWidth })
+        if (wide > 1) throw new Error(`${name} is ${wide} px too wide`)
+      }
+    }
+    await theme('light')
+  })
   await step('closing the window keeps the app', async () => {
     const hidden = await app.evaluate(async ({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=main'))
@@ -129,6 +142,37 @@ try {
     if (!hidden) throw new Error('The window is gone or still shown')
     await page.evaluate(() => window.kiroku.invoke('app:navigate', 'meetings'))
     await page.locator('.nav.active', { hasText: 'Meetings' }).waitFor()
+  })
+  await step('another folder for models, moved by a restart', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'kiroku-other-'))
+    await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, other)
+    await page.evaluate(() => window.kiroku.invoke('app:navigate', 'settings/models'))
+    await page.getByRole('button', { name: 'Change folder' }).click()
+    await page.getByText('Used once Kiroku restarts').waitFor()
+    await page.locator('.move').scrollIntoViewIfNeeded()
+    await shot('settings-move')
+    await page.evaluate(() => window.kiroku.invoke('app:navigate', 'settings/general'))
+    await page.waitForTimeout(300)
+    await page.locator('.move').scrollIntoViewIfNeeded()
+    await shot('settings-files')
+  })
+  await step('permissions on a Mac (imitated)', async () => {
+    await app.evaluate(({ ipcMain }) => {
+      for (const c of ['permissions:get', 'app:info']) ipcMain.removeHandler(c)
+      ipcMain.handle('permissions:get', () => ({ microphone: 'denied', screen: 'denied', accessibility: 'ask', camera: 'granted' }))
+      ipcMain.handle('app:info', () => ({ version: '0.1.0', platform: 'darwin', wayland: false, dataFolder: '/Users/ada/Library/Application Support/Kiroku' }))
+    })
+    await page.reload()
+    await page.getByRole('heading', { name: 'What would you like to do?' }).waitFor()
+    await shot('home-mac')
+    await page.evaluate(() => window.kiroku.invoke('app:navigate', 'setup'))
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByText('Turned on already, but still not allowed?').click()
+    await page.waitForTimeout(300)
+    await shot('setup-2-mac')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForTimeout(300)
+    await shot('setup-3-900')
   })
   await step('only https links open', async () => {
     const refused = await page.evaluate(() => window.kiroku.invoke('app:openExternal', 'file:///etc/passwd').then(() => false, () => true))

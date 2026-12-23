@@ -1,6 +1,8 @@
 import type { CursorTrack, VideoProject } from '@shared/types'
 import type { MicProfile } from './audio/clean'
 
+export { exportShape } from './size'
+
 export interface ExportOptions {
   format: 'mp4' | 'gif'
   height: 720 | 1080 | 1440 | 2160

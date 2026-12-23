@@ -2,7 +2,7 @@ import { appendFile, mkdir, open, rm, statfs, type FileHandle } from 'node:fs/pr
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { BrowserWindow, desktopCapturer, globalShortcut, powerSaveBlocker, screen, type Display } from 'electron'
+import { app, BrowserWindow, desktopCapturer, globalShortcut, powerSaveBlocker, screen, type Display } from 'electron'
 import type { CaptureSource, RecorderState, RecordOptions, Rect } from '@shared/types'
 import type { Context, Register } from '../context'
 import { nextDisplayMedia } from '../lib/display-media'
@@ -11,6 +11,7 @@ import { barPlace, barSize, canHideFromCapture, recordingTray } from './bar'
 import { CursorLog, placeIn, placeInWindow, type Box, type Point } from './cursor'
 import { registerFiles } from './files'
 import { finalize, partName, recover, trackNames, type RecordingNote, type TrackName } from './finalize'
+import { findHelper, HelperRun } from './helper'
 import { newId, registerProjects } from './projects'
 import { registerRegion } from './region'
 import { projectFolder, writeSafely } from './store'
@@ -32,6 +33,11 @@ interface Session {
   captured: Promise<string | undefined>
   captureDone: (error?: string) => void
   finishing?: Promise<string | null>
+  /** The program that records the screen without the pointer. Settles before the streams are opened; null: Electron does it. */
+  helper: Promise<HelperRun | null>
+  helperRun?: HelperRun
+  /** The helper ended by itself */
+  helperProblem?: string
   barInPicture: boolean
   warning?: string
   /** Run in reverse order at the end */
@@ -112,7 +118,7 @@ export const register: Register = (ctx: Context) => {
         title: `${name || 'Screen video'}, ${now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`,
         createdAt: now.toISOString(), crop: options.region, drawCursor: false, tracks: {}
       },
-      timeline: new Timeline(), log: new CursorLog(), place: () => null, files: new Map(), barInPicture: false, undo: []
+      timeline: new Timeline(), log: new CursorLog(), place: () => null, files: new Map(), barInPicture: false, undo: [], helper: Promise.resolve(null)
     }
     setState({ phase: 'countdown', elapsed: 0, countdown: options.countdown })
     try {
@@ -130,6 +136,8 @@ export const register: Register = (ctx: Context) => {
       }
       ctx.getWindow('main')?.hide()
       await openBar(s)
+      // After the bar, so that the helper finds our app and can leave it out
+      s.helper = openHelper(s)
       const capture = await ctx.openWindow('recorder-capture', { show: false, width: 320, height: 200, skipTaskbar: true, webPreferences: { backgroundThrottling: false } })
       const gone = (): void => s.captureDone('The recording stopped unexpectedly.')
       capture.webContents.once('render-process-gone', gone)
@@ -139,6 +147,66 @@ export const register: Register = (ctx: Context) => {
       if (session === s) await fail(s, error instanceof Error ? error.message : String(error))
       throw error
     }
+  }
+
+  /** Starts the program that leaves the pointer out. null whenever it is missing or can't do it: then Electron records the screen. */
+  async function openHelper(s: Session): Promise<HelperRun | null> {
+    const command = findHelper({
+      platform: process.platform, packaged: app.isPackaged, resources: process.resourcesPath, node: process.execPath,
+      roots: [app.getAppPath(), join(app.getAppPath(), '..', '..')], override: process.env.KIROKU_CAPTURE_HELPER
+    })
+    if (!command || isWayland()) return null
+    // Without a known place the pointer can't be drawn later. The first place of a window takes a moment.
+    for (let i = 0; i < 40 && !s.place({ x: 0, y: 0 }); i++) {
+      await new Promise((r) => setTimeout(r, 100))
+      if (session !== s || s.finishing) return null
+    }
+    if (!s.place({ x: 0, y: 0 })) return null
+    let target: { display: string } | { window: string }
+    if (s.display) {
+      const { x, y, width, height } = s.display.bounds
+      const middle = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+      const at = process.platform === 'win32' ? screen.dipToScreenPoint(middle) : middle
+      target = { display: process.platform === 'win32' ? `${at.x},${at.y}` : String(s.display.id) }
+    } else target = { window: s.options.sourceId.split(':')[1] }
+    const output = join(s.folder, partName('screen'))
+    const run = new HelperRun(command, { target, fps: s.options.fps, output, excludePid: process.pid }, ({ startedAt, width, height }) => {
+      s.note.tracks.screen = { startedAt, width, height }
+      void saveNote(s).catch(console.error)
+    })
+    s.undo.push(() => { if (!s.timeline.started) void run.kill() })
+    try {
+      await run.ready
+    } catch (error) {
+      console.warn('The screen is recorded with the pointer in it:', error)
+      await run.kill()
+      await rm(output, { force: true })
+      return null
+    }
+    void run.ended.then((problem) => {
+      if (session !== s || s.finishing) return
+      s.helperProblem = problem?.code === 'closed' ? undefined : 'The screen recording ended early. The video up to there was kept.'
+      if (s.timeline.started) void stop().catch(console.error)
+      else void finish(s, 'The screen or window can no longer be recorded. Choose it again and try once more.').catch(console.error)
+    })
+    return (s.helperRun = run)
+  }
+
+  /** The capture window makes the small picture for the list from its own frames. With a helper it has none. */
+  function takeThumbnail(s: Session): void {
+    const timer = setTimeout(() => {
+      void (async () => {
+        const all = await desktopCapturer.getSources({ types: [s.options.sourceKind], thumbnailSize: { width: 1920, height: 1200 } })
+        let picture = all.find((x) => x.id === s.options.sourceId)?.thumbnail
+        if (!picture || picture.isEmpty()) return
+        const { width, height } = picture.getSize()
+        const r = s.options.region
+        if (r) picture = picture.crop({ x: Math.round(r.x * width), y: Math.round(r.y * height), width: Math.max(1, Math.round(r.width * width)), height: Math.max(1, Math.round(r.height * height)) })
+        if (picture.getSize().width > 960) picture = picture.resize({ width: 960 })
+        if (session === s) await writeSafely(join(s.folder, 'thumbnail.png'), picture.toPNG())
+      })().catch(console.error)
+    }, 1000)
+    s.undo.push(() => clearTimeout(timer))
   }
 
   const saveNote = (s: Session): Promise<void> => writeSafely(join(s.folder, 'recording.json'), JSON.stringify(s.note))
@@ -160,18 +228,22 @@ export const register: Register = (ctx: Context) => {
     if (session === s) bar.showInactive()
   }
 
-  ctx.handle('recorder:captureReady', (step, info) => {
+  ctx.handle('recorder:captureReady', async (step, info) => {
     const s = session
     const window = ctx.getWindow('recorder-capture')
     if (!s || s.finishing || !window) return
+    const helper = await s.helper
+    if (session !== s || s.finishing || window.isDestroyed()) return
     if (step === 'window') {
-      nextDisplayMedia({ sourceId: s.options.sourceId, audio: s.options.systemAudio }, window.webContents)
+      nextDisplayMedia({ sourceId: helper ? undefined : s.options.sourceId, audio: s.options.systemAudio }, window.webContents)
       // A pointer whose place is unknown can't be drawn later, so the system's own has to be in the picture.
       const known = s.place({ x: 0, y: 0 }) !== null
-      ctx.emit('recorder:capture', { action: 'start', options: s.options, cursor: known ? 'never' : 'always' }, 'recorder-capture')
+      ctx.emit('recorder:capture', { action: 'start', options: s.options, cursor: known ? 'never' : 'always', screen: !helper }, 'recorder-capture')
     } else if (!s.timeline.started) {
-      s.note.drawCursor = info?.cursorHidden === true && s.place({ x: 0, y: 0 }) !== null
+      s.note.drawCursor = (!!helper || info?.cursorHidden === true) && s.place({ x: 0, y: 0 }) !== null
       s.warning = info?.warning
+      // The Mac helper leaves out every window of ours, so the bar can stay.
+      if (helper && s.display && process.platform === 'darwin') s.barInPicture = false
       countDown(s)
     }
   })
@@ -188,6 +260,12 @@ export const register: Register = (ctx: Context) => {
     tick()
   }
 
+  /** Both the capture window and the helper count from the same moment. */
+  function tell(s: Session, action: 'pause' | 'resume' | 'stop', at: number): void {
+    ctx.emit('recorder:capture', { action, at }, 'recorder-capture')
+    s.helperRun?.[action](at)
+  }
+
   function begin(s: Session): void {
     // The bar must be off the screen before the first frame, and back whenever nothing is recorded.
     const hideBar = s.barInPicture && !!shortcut
@@ -198,7 +276,8 @@ export const register: Register = (ctx: Context) => {
       s.timeline.resume(performance.now())
       s.note.startedAt = at
       void saveNote(s).catch(console.error)
-      ctx.emit('recorder:capture', { action: 'resume', at }, 'recorder-capture')
+      tell(s, 'resume', at)
+      if (s.helperRun) takeThumbnail(s)
       follow(s)
       showProgress(s)
     }
@@ -265,7 +344,7 @@ export const register: Register = (ctx: Context) => {
       const at = Date.now()
       if (paused) s.timeline.pause(performance.now())
       else s.timeline.resume(performance.now())
-      ctx.emit('recorder:capture', { action: paused ? 'pause' : 'resume', at }, 'recorder-capture')
+      tell(s, paused ? 'pause' : 'resume', at)
       if (paused) ctx.getWindow('recorder-bar')?.showInactive()
       refresh()
     }
@@ -285,7 +364,7 @@ export const register: Register = (ctx: Context) => {
     }
     const at = Date.now()
     s.timeline.pause(performance.now())
-    ctx.emit('recorder:capture', { action: 'stop', at }, 'recorder-capture')
+    tell(s, 'stop', at)
     return finish(s)
   }
 
@@ -295,10 +374,13 @@ export const register: Register = (ctx: Context) => {
       endHelpers(s)
       if (!s.timeline.started) return fail(s, error ?? 'The recording could not start.')
       setState({ phase: 'saving', elapsed: s.timeline.elapsed(performance.now()), projectId: s.id })
+      const endedAt = Date.now()
       const problem = error ?? await Promise.race([
         s.captured, new Promise<string>((r) => { setTimeout(r, 60_000, 'The end of the recording could not be saved.').unref() })
-      ])
+      ]) ?? s.helperProblem
       try {
+        const late = await s.helperRun?.finish(endedAt)
+        if (late) console.warn('The screen track may be cut off:', late.message)
         await closeFiles(s)
         if (!(await finalize(s.folder, s.id, s.note, ctx.settings.get(), (duration) => s.log.finish(duration)))) {
           return await fail(s, problem ?? 'Nothing was recorded. Check the screen recording permission and try again.')
@@ -343,6 +425,8 @@ export const register: Register = (ctx: Context) => {
     endHelpers(s)
     closeWindows()
     await closeFiles(s)
+    // On Windows a file that is still open can't be deleted.
+    await s.helperRun?.kill()
     await rm(s.folder, { recursive: true, force: true, maxRetries: 3 })
   }
   async function fail(s: Session, message: string): Promise<null> {

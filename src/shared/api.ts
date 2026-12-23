@@ -9,6 +9,11 @@ export interface Requests {
   'app:openExternal': (url: string) => void
   'app:showInFolder': (path: string) => void
   'app:navigate': (route: string) => void
+  /** Where models and recordings are, and how much room there is */
+  'app:storage': () => Record<T.StorageName, T.StorageArea>
+  /** 'pick' opens a folder dialog. The files move at the next start. False when cancelled. */
+  'app:setStorage': (area: T.StorageName, to: 'pick' | 'standard' | 'keep') => boolean
+  'app:restart': () => void
   'permissions:get': () => Record<T.PermissionName, T.PermissionState>
   'permissions:request': (name: T.PermissionName) => T.PermissionState
 
@@ -123,7 +128,7 @@ export interface Events {
   'meetings:capture': { action: 'start' | 'stop' | 'pause' | 'resume'; micId: string | null; system?: boolean }
   'meetings:decode': { id: string; url: string }
   'recorder:state': T.RecorderState
-  'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions; /** Date.now() of the moment it counts from */ at?: number; cursor?: 'never' | 'always' }
+  'recorder:capture': { action: 'start' | 'pause' | 'resume' | 'stop'; options?: T.RecordOptions; /** Date.now() of the moment it counts from */ at?: number; cursor?: 'never' | 'always'; /** false: another program records the screen, only the rest is wanted */ screen?: boolean }
   'projects:changed': null
 }
 

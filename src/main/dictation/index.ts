@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, clipboard, globalShortcut, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, screen, systemPreferences } from 'electron'
 import type { DictationStatus } from '@shared/types'
 import type { Register } from '../context'
 import { available, inputRunning, isWayland, onInput, startInput, stopInput, type InputEvent } from '../lib/input'
@@ -102,7 +102,8 @@ export const register: Register = (ctx) => {
       if (!on) globalShortcut.unregister('Escape')
       else if (!globalShortcut.isRegistered('Escape')) globalShortcut.register('Escape', () => dictation.cancel())
     },
-    frontApp,
+    // Of its own windows the system may only know a name such as "electron".
+    frontApp: async () => (BrowserWindow.getFocusedWindow() ? app.getName() : frontApp()),
     insert: async (text, name) => {
       const sameSpot = last && inputRunning() && last.app === name && !!name && Date.now() - last.at < 60_000
       const held = heldBy(ctx.settings.get().dictation.toggleShortcut)

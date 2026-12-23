@@ -84,6 +84,29 @@ describe('edits', () => {
     expect(main.stored.speakers).toEqual({ me: 'Me', s1: 'Ingrid' })
     expect(main.stored.transcript.segments.map((s) => s.speaker)).toEqual(['s1', 's1'])
   })
+
+  describe('a new name', () => {
+    const named = async (key: string, name: string) => {
+      const { main, draft } = setup()
+      main.stored = {
+        ...main.stored, speakers: { me: 'Me', s1: 'Speaker 1', s10: 'Speaker 10' },
+        summary: { templateId: 'general', markdown: '**Speaker 1:** Yes.\n**Speaker 10:** Tell me.\n**Me:** Me too.', createdAt: '', source: 'basic' },
+        actions: [{ id: 'x', text: 'Call', owner: 'Speaker 1', done: false }, { id: 'y', text: 'Write', owner: 'Me', done: false }]
+      }
+      await draft.load()
+      edits.rename(draft, key, name)
+      await draft.flush()
+      return main.stored
+    }
+    it('also reaches the summary and the action items', async () => {
+      const m = await named('s1', 'Ingrid')
+      expect(m.summary!.markdown).toBe('**Ingrid:** Yes.\n**Speaker 10:** Tell me.\n**Me:** Me too.')
+      expect(m.actions.map((a) => a.owner)).toEqual(['Ingrid', 'Me'])
+    })
+    it('leaves ordinary words alone', async () => {
+      expect((await named('me', 'Ada')).summary!.markdown).toContain('**Ada:** Me too.')
+    })
+  })
 })
 
 describe('transcript', () => {

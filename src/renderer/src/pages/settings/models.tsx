@@ -1,7 +1,8 @@
 import type { ModelInfo } from '@shared/types'
 import { invoke } from '@/lib/api'
 import { Button, confirm, Icon, Progress, toastError } from '@/ui'
-import { save, size, useApp } from './state'
+import { bytes, roomFor, save, size, useApp } from './state'
+import { StorageRow } from './storage'
 
 export const startDownload = (m: ModelInfo): void => {
   // The one that is being fetched is the one to use, unless a working one is in use already.
@@ -13,6 +14,10 @@ export const startDownload = (m: ModelInfo): void => {
 
 export function ModelCard({ model, active, simple }: { model: ModelInfo; active: boolean; simple?: boolean }) {
   const { id, state, progress = 0 } = model
+  const place = useApp((s) => s.storage?.models)
+  const free = place?.next ? place.nextFree : place?.free ?? null
+  const need = roomFor(model)
+  const waits = state === 'missing' || state === 'error'
   const remove = async (): Promise<void> => {
     if (await confirm({ title: `Remove ${model.name}?`, text: `This frees ${size(model.sizeMB)}. You can download it again.`, action: 'Remove', danger: true })) await invoke('models:remove', id).catch(toastError)
   }
@@ -21,7 +26,7 @@ export function ModelCard({ model, active, simple }: { model: ModelInfo; active:
       <div className="model-text">
         <h3>{model.name}{model.recommended && <span className="tag">Recommended</span>}</h3>
         <p className="hint">{model.description}</p>
-        <p className="hint">{size(model.sizeMB)}{!simple && ` · ${model.license}`}</p>
+        <p className="hint">{[waits ? `${size(model.sizeMB)} to download, needs ${bytes(need)} of space` : size(model.sizeMB), !simple && model.license].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="model-action">
         {state === 'ready' ? (
@@ -34,15 +39,15 @@ export function ModelCard({ model, active, simple }: { model: ModelInfo; active:
           : <Button kind={simple && model.recommended ? 'primary' : undefined} onClick={() => startDownload(model)}><Icon name="download" size={16} />{state === 'error' ? 'Try again' : 'Download'}</Button>}
       </div>
       {state === 'downloading' && <div className="model-wide"><Progress value={progress} label={`Downloading ${model.name}`} /></div>}
+      {waits && free !== null && free < need && <p className="model-wide bad">Only {bytes(free)} is free on this drive. Choose a folder on another one below.</p>}
       {state === 'error' && <p className="model-wide bad" role="alert">{model.error ?? 'The download did not finish. Check your internet connection and try again.'}</p>}
     </div>
   )
 }
 
 export function Models() {
-  const { models = [], settings, info } = useApp()
+  const { models = [], settings } = useApp()
   if (!settings) return null
-  const used = models.filter((m) => m.state === 'ready').reduce((sum, m) => sum + m.sizeMB, 0)
   const group = (kind: ModelInfo['kind'], title: string, text: string) => {
     const list = models.filter((m) => m.kind === kind)
     return (
@@ -59,10 +64,10 @@ export function Models() {
     <>
       {group('speech', 'Speech', 'Turns speech into text. You need one of these.')}
       {group('text', 'Text', 'Writes summaries and answers questions about your meetings. Without one, summaries are made of picked sentences.')}
-      <div className="card spread">
-        <div><h3>Space used by models</h3><p className="hint">{size(used)}</p></div>
-        {info && <Button onClick={() => void invoke('app:showInFolder', info.dataFolder).catch(toastError)}><Icon name="folder" size={16} />Show folder</Button>}
-      </div>
+      <section>
+        <h2>Where models are kept</h2>
+        <div className="card"><StorageRow area="models" /></div>
+      </section>
     </>
   )
 }

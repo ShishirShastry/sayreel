@@ -12,6 +12,8 @@ import { register as registerModels } from './models'
 import { register as registerRecorder } from './recorder'
 import { createSettings, register as registerShell, sayStillRunning, windowColor, type Call } from './shell'
 import { startedHidden } from './shell/login'
+import { offline } from './shell/offline'
+import { openStorage } from './shell/storage-start'
 import { loadWindowState, minimum, rememberWindow } from './shell/window-state'
 import { register as registerSpeech } from './speech'
 
@@ -21,12 +23,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'kiroku-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ])
 
-// Only model downloads may use the network
-app.commandLine.appendSwitch('disable-component-update')
-app.commandLine.appendSwitch('disable-background-networking')
-
 // A separate folder for tests
 if (process.env.KIROKU_DATA) app.setPath('userData', resolve(process.env.KIROKU_DATA))
+offline()
 
 const types: Record<string, string> = {
   webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4',
@@ -67,8 +66,10 @@ function serveMedia(paths: Context['paths']): void {
 
 async function start(): Promise<void> {
   const data = app.getPath('userData')
-  const paths = { data, models: join(data, 'models'), meetings: join(data, 'meetings'), projects: join(data, 'projects') }
-  await Promise.all(Object.values(paths).map((p) => mkdir(p, { recursive: true })))
+  await mkdir(data, { recursive: true })
+  const storage = await openStorage(data)
+  if (!storage) return app.exit(0)
+  const { paths } = storage
   serveMedia(paths)
 
   const windows = new Map<WindowName, BrowserWindow>()
@@ -108,6 +109,8 @@ async function start(): Promise<void> {
           preload: join(here, '../preload/index.cjs'),
           sandbox: true,
           contextIsolation: true,
+          // Its word lists would come from the internet. macOS has its own.
+          spellcheck: process.platform === 'darwin',
           nodeIntegration: false
         }
       })
@@ -174,7 +177,7 @@ async function start(): Promise<void> {
     if (!fn) throw new Error('This part of the app is not ready yet')
     return fn(...(args as never[])) as never
   }
-  await registerShell(ctx, { call, onEmit: (fn) => void watchers.push(fn) })
+  await registerShell(ctx, { call, storage: storage.storage, onEmit: (fn) => void watchers.push(fn) })
   await registerModels(ctx)
   await registerSpeech(ctx)
   await registerText(ctx)

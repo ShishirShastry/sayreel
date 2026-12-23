@@ -136,3 +136,24 @@ test('client: a crash rejects files with a useful message, and live speech goes 
   await expect(new SpeechClient(() => new Fake(), () => null).transcribe(new Float32Array(1))).rejects.toThrow('No speech model')
   await client.stop('Done')
 })
+
+test('client: stopping on purpose ends live speech, and work that comes in meanwhile gets a new worker', async () => {
+  Fake.all = []
+  let id = 'a'
+  const client = new SpeechClient(() => new Fake(), () => ({ id }) as ModelFiles)
+  const live = client.live({ onSegment: () => {} })
+  const stopped = client.stop('The speech model was removed.')
+  const next = client.live({ onSegment: () => {} })
+  await stopped
+  await expect(live.finish()).rejects.toThrow('removed')
+  expect(await next.finish()).toEqual([])
+  expect(Fake.all.length).toBe(2)
+  // Another model: a new process, unless someone is still using the old one
+  id = 'b'
+  const other = client.live({ onSegment: () => {} })
+  expect(Fake.all.length).toBe(3)
+  id = 'c'
+  client.live({ onSegment: () => {} }).cancel()
+  expect(Fake.all.length).toBe(3)
+  await other.finish()
+})
